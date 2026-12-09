@@ -35,6 +35,11 @@ cmake --build build --target clang_format_fix
 
 These targets are available for a top-level build when clang-format is installed.
 
+### C++ return values
+
+Use `[[nodiscard("…")]]` selectively on public APIs whose results callers
+should use or check. Make the message tell callers what to do.
+
 ## CI configuration
 
 This repository has no Akreon dependency checkouts in CI.

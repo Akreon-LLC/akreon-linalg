@@ -72,6 +72,7 @@ struct LDL : SymmetricOperator<Mat, LDL<Mat>> {
    * @param[in] b Right-hand side with N entries.
    * @return Tuple (Vector<T, N> x, NumericalEvent event).
    */
+  [[nodiscard("Check the numerical event before using the solution")]]
   constexpr auto solve(const Vector<T, N>& b) const {
     const auto L_mat = L();
     const auto y = forward_solve(L_mat, b);
@@ -103,6 +104,7 @@ struct LDL : SymmetricOperator<Mat, LDL<Mat>> {
    */
   template <linalg::MatrixContainer MatIn>
     requires(std::same_as<linalg::matrix_scalar_t<MatIn>, T>)
+  [[nodiscard("Check the numerical event before using the solution")]]
   constexpr auto apply(const MatIn& Y) const {
     constexpr std::size_t YRows = linalg::mat_rows_v<MatIn>;
     constexpr std::size_t YCols = linalg::mat_cols_v<MatIn>;

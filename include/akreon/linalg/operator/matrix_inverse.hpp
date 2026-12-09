@@ -30,7 +30,10 @@ struct MatrixInverse {
    * @return Tuple (Mat inverse, NumericalEvent event); inverse is complete
    * only when event is NONE.
    */
-  constexpr auto operator()(const Mat& A) const { return apply(A); }
+  [[nodiscard("Check the numerical event before using the inverse")]]
+  constexpr auto operator()(const Mat& A) const {
+    return apply(A);
+  }
 
   /**
    * @brief Compute the inverse by solving against identity columns.
@@ -39,6 +42,7 @@ struct MatrixInverse {
    * @return Tuple (Mat inverse, NumericalEvent event); inverse is complete
    * only when event is NONE.
    */
+  [[nodiscard("Check the numerical event before using the inverse")]]
   constexpr auto apply(const Mat& A) const {
     // Factor once, then solve A*x_i = e_i for each inverse column.
     const auto qr = QR(A);
@@ -75,7 +79,10 @@ struct SymmetricMatrixInverse {
    * @return Tuple (Mat inverse, NumericalEvent event); inverse is complete
    * only when event is NONE.
    */
-  constexpr auto operator()(const Mat& A) const { return apply(A); }
+  [[nodiscard("Check the numerical event before using the inverse")]]
+  constexpr auto operator()(const Mat& A) const {
+    return apply(A);
+  }
 
   /**
    * @brief Compute the inverse by solving against identity columns.
@@ -84,6 +91,7 @@ struct SymmetricMatrixInverse {
    * @return Tuple (Mat inverse, NumericalEvent event); inverse is complete
    * only when event is NONE.
    */
+  [[nodiscard("Check the numerical event before using the inverse")]]
   constexpr auto apply(const Mat& A) const {
     Mat A_inv{};
     if constexpr (N == 1) {

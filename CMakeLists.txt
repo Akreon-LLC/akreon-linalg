@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(AkreonLinalg VERSION 0.1.0 LANGUAGES CXX)
+project(AkreonLinalg VERSION 0.1.2 LANGUAGES CXX)
 option(BUILD_UNIT_TESTS "Build Catch2 unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(BUILD_FUNCTIONAL_TESTS "Build functional tests" ${PROJECT_IS_TOP_LEVEL})
 option(AKREON_LINALG_ENABLE_SANITIZERS "Instrument Linalg tests with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
