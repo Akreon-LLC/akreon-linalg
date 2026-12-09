@@ -29,6 +29,9 @@ Please abide by the checked-in
 [clang-format](https://clang.llvm.org/docs/ClangFormatStyleOptions.html)
 configuration in this repo.
 
+Follow the [C++ return-value guidance](CONTRIBUTING.md#c-return-values)
+when adding or changing public APIs.
+
 After changing C++ headers or sources, run:
 `clang-format -i <touched-files>`
 

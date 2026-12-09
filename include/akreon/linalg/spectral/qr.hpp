@@ -88,6 +88,7 @@ struct QR {
    * @param[in] b Right-hand side with Rows entries.
    * @return Tuple (Vector<T, Cols> x, NumericalEvent event).
    */
+  [[nodiscard("Check the numerical event before using the solution")]]
   constexpr auto solve(const Vector<T, Rows>& b) const {
     Vector<T, Rows> c;
 

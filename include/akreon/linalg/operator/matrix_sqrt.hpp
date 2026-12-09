@@ -32,7 +32,10 @@ struct MatrixSqrt {
    * @param[in] A Real square input matrix for Denman-Beavers iteration.
    * @return Tuple (Mat root, Mat inverse_root, NumericalEvent event).
    */
-  constexpr auto operator()(const Mat& A) const { return apply(A); }
+  [[nodiscard("Check the numerical event before using the square roots")]]
+  constexpr auto operator()(const Mat& A) const {
+    return apply(A);
+  }
 
   /**
    * @brief Compute the matrix square root and inverse square root.
@@ -40,6 +43,7 @@ struct MatrixSqrt {
    * @param[in] A Real square input matrix for Denman-Beavers iteration.
    * @return Tuple (Mat root, Mat inverse_root, NumericalEvent event).
    */
+  [[nodiscard("Check the numerical event before using the square roots")]]
   constexpr auto apply(const Mat& A) const {
     // Initialize the coupled Denman-Beavers iterates for A^(1/2) and A^(-1/2).
     Mat Y{A};
