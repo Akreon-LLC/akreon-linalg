@@ -9,13 +9,14 @@ Header-only C++26 fixed-size linear algebra and numerical methods. Production de
 ## Capabilities
 
 - Inline vector and row-major matrix storage with compile-time dimensions; arithmetic, products, blocks, and slices.
+- Packed, banded, block-diagonal, and arrowhead storage for symmetric matrices with LDLᵀ solves.
 - Mathematical spaces, symmetric coordinates, linear/affine maps, inner products, and norms.
 - QR, Cholesky, LDLᵀ, eigen decomposition, SVD, linear solves, and matrix functions.
 - Constexpr-capable construction and operations where supported.
 
 Storage, mathematical contracts, and numerical algorithms are separate abstractions. Inspect numerical events/status where provided; fixed-size storage does not establish execution-time guarantees.
 
-See the [consumer example](examples/consumer/main.cpp) for usage. CUDA, FPGA/HLS, and sparse algorithms are not currently supported or validated; details are in the [roadmap](docs/ROADMAP.md).
+See the [consumer example](examples/consumer/main.cpp) for usage. CUDA, FPGA/HLS, and general-purpose sparse algorithms are not currently supported or validated; details are in the [roadmap](docs/ROADMAP.md).
 
 ## Build and test
 
@@ -31,6 +32,8 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 ```
+
+Run `ctest --test-dir build -V -R structured_test` for seeded comparisons and informational Release timings.
 
 The `host-default` and `host-functional-only` CMake presets are also available.
 

@@ -22,13 +22,9 @@ namespace linalg {
  */
 template <SquareMatrix Mat,
           DifferentialType Type = DifferentialType::PUSHFORWARD>
-struct Hessian : Endomorphism<Mat, Hessian<Mat, Type>> {
-  /// @brief alias from base class
-  using OperatorBase = Endomorphism<Mat, Hessian<Mat, Type>>;
-  using typename OperatorBase::T;
-
-  /// @brief helper from base to get num rows
-  using OperatorBase::N;
+struct Hessian {
+  using T = matrix_scalar_t<Mat>;
+  static constexpr std::size_t N = mat_rows_v<Mat>;
 
   /// @brief alias to bring in vec
   using Vec = linalg::Vector<T, N>;

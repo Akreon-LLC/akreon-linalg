@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "endomorphism.hpp"
+#include "operator_traits.hpp"
 #include "akreon/linalg/vector/householder.hpp"
 
 namespace linalg {
@@ -18,13 +18,9 @@ namespace linalg {
  * @tparam Mat Square real or complex matrix type.
  */
 template <SquareMatrix Mat>
-struct Hessenberg : Endomorphism<Mat, Hessenberg<Mat>> {
-  /// @brief alias from base class
-  using OperatorBase = Endomorphism<Mat, Hessenberg<Mat>>;
-  using typename OperatorBase::T;
-
-  /// @brief helper from base to get num rows
-  using OperatorBase::N;
+struct Hessenberg {
+  using T = matrix_scalar_t<Mat>;
+  static constexpr std::size_t N = mat_rows_v<Mat>;
 
   /**
    * @brief Reduce A by two-sided Householder similarities.

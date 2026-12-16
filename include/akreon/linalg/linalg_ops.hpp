@@ -119,6 +119,13 @@ constexpr auto operator*(const Alpha& alpha, const Mat& A) {
   return scalar_multiplication(alpha, A);
 }
 
+/** @brief Right matrix-scalar multiplication operator. */
+template <MatrixContainer Mat, Field Alpha>
+  requires MatScaleCompatible<Mat, Alpha>
+constexpr auto operator*(const Mat& A, const Alpha& alpha) {
+  return alpha * A;
+}
+
 /**
  * @brief operator overload for subtraction
  *

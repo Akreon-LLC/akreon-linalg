@@ -43,4 +43,19 @@ if(BUILD_FUNCTIONAL_TESTS OR BUILD_UNIT_TESTS)
   target_link_libraries(linalg_fuzz_test PRIVATE Akreon::Linalg Akreon::LinalgTestSupport)
   akreon_test_options(linalg_fuzz_test)
   add_test(NAME linalg_fuzz_test COMMAND linalg_fuzz_test)
+
+  add_executable(structured_test functional/structured_test.cpp)
+  target_link_libraries(structured_test PRIVATE Akreon::Linalg)
+  akreon_test_options(structured_test)
+  add_test(NAME structured_test COMMAND structured_test)
+
+  add_custom_target(structured_report
+    COMMAND ${CMAKE_COMMAND}
+      "-DTEST_EXE=$<TARGET_FILE:structured_test>"
+      "-DREPORT_DIR=${CMAKE_BINARY_DIR}/reports"
+      "-DCOMPILER=${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
+      "-DCONFIG=$<CONFIG>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/structured_report.cmake"
+    DEPENDS structured_test
+    VERBATIM)
 endif()

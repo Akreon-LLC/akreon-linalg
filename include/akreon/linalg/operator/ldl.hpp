@@ -5,35 +5,63 @@
 
 #pragma once
 
-#include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include "akreon/linalg/assert.hpp"
 #include "akreon/linalg/linalg_util.hpp"
 #include "symmetric_operator.hpp"
+#include "akreon/linalg/matrix/arrowhead_matrix.hpp"
+#include "akreon/linalg/matrix/banded_matrix.hpp"
+#include "akreon/linalg/matrix/block_diagonal_matrix.hpp"
 
 namespace linalg {
 
 /**
- * @brief Factors a real symmetric matrix as A = L D L^T without pivoting.
+ * @brief Factor a real symmetric matrix without numerical pivoting.
+ *
+ * The factors satisfy P A P^T = L D L^T, where (P x)(i) = x(permutation(i)).
+ * L has a unit diagonal. Each D(j,j) is the pivot after eliminating columns
+ * 0 through j-1. L() and D() expose elimination order, while operator()(i,j)
+ * reads the original A and solve() accepts and returns vectors in input order.
+ *
+ * Only arrowheads change order. Eliminating local blocks first keeps them
+ * independent as the shared Schur complement forms. This fixed order can
+ * encounter a zero pivot even for an invertible matrix. Regularization is
+ * up to the caller. Check is_valid() before inspecting L(), D() or det().
  *
  * @tparam Mat Square symmetric matrix type.
  */
 template <SquareMatrix Mat>
-struct LDL : SymmetricOperator<Mat, LDL<Mat>> {
-  /// @brief alias for symmetric matrix
-  using SymmetricBase = SymmetricOperator<Mat, LDL<Mat>>;
+  requires RealMatrix<Mat>
+struct LDL : SymmetricOperator<Mat> {
+  using SymmetricBase = SymmetricOperator<Mat>;
   using typename SymmetricBase::ComplexT;
   using typename SymmetricBase::ScalarT;
   using typename SymmetricBase::T;
 
-  /// @brief helpers for symmetric matrix
   using SymmetricBase::DIM;
   using SymmetricBase::N;
 
-  static_assert(N > 1, "LDL^T requires at least a 2x2 matrix");
+  /// Owning input type, including when Mat is a const reference.
+  using Input = std::remove_cvref_t<Mat>;
+  /// Structured inputs retain their native layout during elimination.
+  static constexpr bool structured = SymmetricMatrixContainer<Input>;
 
   /**
-   * @brief Factor a symmetric matrix as A = L D L^T.
+   * @brief Map a factor coordinate to the original input order.
+   *
+   * @param[in] i Row or column of L or D in [0, N).
+   * @return Corresponding index in A, b and x.
+   */
+  static constexpr std::size_t permutation(std::size_t i) {
+    if constexpr (structured) return detail::original_index<Input>(i);
+    else return i;
+  }
+  static_assert(structured || N > 1, "LDL^T requires at least a 2x2 matrix");
+
+  /**
+   * @brief Factor the input in the order given by permutation().
    *
    * @param[in] A Square symmetric input matrix.
    */
@@ -43,7 +71,8 @@ struct LDL : SymmetricOperator<Mat, LDL<Mat>> {
    * @brief Factor a symmetric matrix with explicit pivot tolerance.
    *
    * @param[in] A Square symmetric input matrix.
-   * @param[in] config_in Factorization settings, including pivot tolerance.
+   * @param[in] config_in Only tol is used. It sets an absolute lower bound
+   * on the magnitude of each pivot in D.
    */
   constexpr explicit LDL(const Mat& A, const config::FactorConfig<T>& config_in)
       : SymmetricBase(A), config(config_in) {
@@ -53,34 +82,56 @@ struct LDL : SymmetricOperator<Mat, LDL<Mat>> {
   /**
    * @brief Reconstruct the diagonal factor.
    *
-   * @return Matrix<T, N, N> containing D.
+   * @return Matrix<T, N, N> containing D in elimination order.
    */
-  constexpr auto D() const { return make_diag(D_vec); }
+  constexpr auto D() const { return make_diag(pivots()); }
 
   /**
    * @brief Reconstruct the unit lower-triangular factor.
    *
-   * @return Matrix<T, N, N> containing L.
+   * @return Matrix<T, N, N> containing L in elimination order.
    */
-  constexpr auto L() const { return make_unit_lower_triangle<Mat>(L_vec); }
+  constexpr auto L() const {
+    Matrix<T, N, N> lower{};
+    for (std::size_t j = 0; j < N; ++j) {
+      lower(j, j) = 1;
+      for (auto i = next_row(j, j); i < N; i = next_row(j, i))
+        lower(i, j) = factor_entry(i, j);
+    }
+    return lower;
+  }
 
   /**
    * @brief Solve A x = b using the stored LDL^T factors.
    *
-   * Solve L y = b, D z = y, then L^T x = z.
+   * For P A P^T = L D L^T, permutation(j) selects the input coordinate
+   * for row j of P. All three stages reuse one vector in input order.
+   * Indefinite factors return a usable solution with the nonfatal
+   * INDEFINITE_FACTORIZATION event. An invalid factorization returns
+   * FACTORIZATION_FAILED. Dense solves also assert validity when assertions
+   * are enabled, so check is_valid() before solving.
+   * A nonfinite result returns a zero vector and fatal NONFINITE_SOLUTION.
    *
    * @param[in] b Right-hand side with N entries.
    * @return Tuple (Vector<T, N> x, NumericalEvent event).
    */
   [[nodiscard("Check the numerical event before using the solution")]]
   constexpr auto solve(const Vector<T, N>& b) const {
-    const auto L_mat = L();
-    const auto y = forward_solve(L_mat, b);
-    const auto [z, event] = diag_solve(y);
-    if (is_fatal_event(event)) return std::tuple(z, event);
+    if constexpr (!structured) {
+      AK_ASSERT(this->is_valid() &&
+                "LDL::solve requires a valid factorization (non-singular)");
+    }
+    if (!this->is_valid())
+      return std::tuple(Vector<T, N>{}, NumericalEvent::FACTORIZATION_FAILED);
 
-    return std::tuple(back_solve(transpose(L_mat), z),
-                      linalg::NumericalEvent::NONE);
+    auto x = b;
+    forward_solve(x);
+    diag_solve(x);
+    back_solve(x);
+    for (const auto& value : x)
+      if (!std::isfinite(value))
+        return std::tuple(Vector<T, N>{}, NumericalEvent::NONFINITE_SOLUTION);
+    return std::tuple(x, success_event());
   }
 
   /**
@@ -90,12 +141,16 @@ struct LDL : SymmetricOperator<Mat, LDL<Mat>> {
    */
   constexpr T det() const {
     T res{1};
-    std::for_each(D_vec.begin(), D_vec.end(), [&](const auto& d) { res *= d; });
+    for (std::size_t j = 0; j < N; ++j) res *= factor_entry(j, j);
     return res;
   }
 
   /**
    * @brief Solve A X = Y one column at a time.
+   *
+   * Each column follows the same validity and event rules as solve().
+   * INDEFINITE_FACTORIZATION leaves the solution usable.
+   * NONFINITE_SOLUTION discards all columns and returns a zero matrix.
    *
    * @tparam MatIn Matrix type sharing the factorization scalar type.
    * @param[in] Y Right-hand-side matrix with N rows.
@@ -103,39 +158,145 @@ struct LDL : SymmetricOperator<Mat, LDL<Mat>> {
    * success.
    */
   template <linalg::MatrixContainer MatIn>
-    requires(std::same_as<linalg::matrix_scalar_t<MatIn>, T>)
+    requires(std::same_as<linalg::matrix_scalar_t<MatIn>, T> &&
+             mat_rows_v<MatIn> == N)
   [[nodiscard("Check the numerical event before using the solution")]]
   constexpr auto apply(const MatIn& Y) const {
     constexpr std::size_t YRows = linalg::mat_rows_v<MatIn>;
     constexpr std::size_t YCols = linalg::mat_cols_v<MatIn>;
-    static_assert(YRows == N, "Codom of Y must match expected dom of A");
 
     linalg::Matrix<T, N, YCols> A_inv_Y{};
+    if constexpr (structured) {
+      if (!this->is_valid())
+        return std::tuple(A_inv_Y, NumericalEvent::FACTORIZATION_FAILED);
+    }
     for (std::size_t i = 0; i < YCols; ++i) {
       const auto y_col = get_col(Y, i);
       const auto [res, event] = solve(y_col);
-      if (linalg::is_fatal_event(event)) return std::tuple(Y, event);
+      if (event == NumericalEvent::NONFINITE_SOLUTION)
+        return std::tuple(decltype(A_inv_Y){}, event);
+      if (linalg::is_fatal_event(event)) {
+        if constexpr (!structured && std::same_as<MatIn, decltype(A_inv_Y)>)
+          return std::tuple(Y, event);
+        else return std::tuple(A_inv_Y, event);
+      }
       for (std::size_t j = 0; j < YRows; ++j) A_inv_Y(j, i) = res(j);
     }
-    return std::tuple(A_inv_Y, linalg::NumericalEvent::NONE);
+    return std::tuple(A_inv_Y, success_event());
   }
 
 private:
+  /// Report mixed pivot signs only after all solution entries are finite.
+  constexpr NumericalEvent success_event() const {
+    return this->is_ind() ? NumericalEvent::INDEFINITE_FACTORIZATION
+                          : NumericalEvent::NONE;
+  }
+
+  /**
+   * @brief Traverse a column of L in elimination order.
+   *
+   * @param[in] j Column index.
+   * @param[in] i Current stored row, starting at j.
+   * @return Next stored row or N at the end of the column.
+   */
+  static constexpr auto next_row(std::size_t j, std::size_t i) {
+    if constexpr (structured) return detail::next_row<Input>(j, i);
+    else return i + 1;
+  }
+
+  /**
+   * @brief Read D(i,i) for i == j or the multiplier L(i,j) for i > j.
+   *
+   * @pre (i,j) is a stored lower-triangle entry in elimination order.
+   * Structured factors use input indices, so map both indices back before
+   * reading. Dense factors are packed by row in elimination order.
+   */
+  constexpr T factor_entry(std::size_t i, std::size_t j) const {
+    if constexpr (structured) return factors(permutation(i), permutation(j));
+    else return factors(detail::packed_index<N>(i, j));
+  }
+
+  /**
+   * @brief Gather the signed diagonal of D in elimination order.
+   *
+   * The factor buffer uses the implicit unit diagonal of L to store D.
+   * Materialize a vector only for classification and D() reconstruction.
+   * Solves and det() read each pivot directly from the buffer.
+   */
+  constexpr auto pivots() const {
+    Vector<T, N> diagonal{};
+    for (std::size_t j = 0; j < N; ++j) diagonal(j) = factor_entry(j, j);
+    return diagonal;
+  }
+
+  /// Accept finite, nonzero pivots with |d| >= tol. A zero tolerance still
+  /// excludes zero because each multiplier divides by its column's pivot.
+  constexpr bool valid_pivot(T d) const {
+    const auto magnitude = constexpr_abs(d);
+    return d != T{} && magnitude >= config.tol &&
+           magnitude <= std::numeric_limits<T>::max();
+  }
+
+  /**
+   * @brief Factor a structured matrix with rank-one Schur updates.
+   *
+   * At column j, divide the stored entries below d = D(j,j) by d to form
+   * L(:,j). For each pair of remaining rows in that column, subtract
+   * L(r,j) d L(i,j) from the trailing entry (r,i). Visiting only r >= i
+   * updates each symmetric pair once and preserves the storage pattern.
+   *
+   * @param[in] a Symmetric input in original order.
+   * @return False for a zero, nonfinite or below-tolerance pivot magnitude.
+   */
+  constexpr bool factor_structured(const Input& a) {
+    factors = a;
+    auto entry = [&](std::size_t i, std::size_t j) -> T& {
+      return factors.ref(permutation(i), permutation(j));
+    };
+    for (std::size_t j = 0; j < N; ++j) {
+      const T d = entry(j, j);
+      if (!valid_pivot(d)) return false;
+      for (auto i = next_row(j, j); i < N; i = next_row(j, i)) entry(i, j) /= d;
+      for (auto i = next_row(j, j); i < N; i = next_row(j, i)) {
+        const auto v = d * entry(i, j);
+        for (auto r = i; r < N; r = next_row(j, r))
+          entry(r, i) -= entry(r, j) * v;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * @brief Compute the factors and classify definiteness on success.
+   *
+   * Accepted pivots already passed the magnitude test, so classify their
+   * signs exactly, including pivots at the tolerance boundary.
+   *
+   * @param[in] a Symmetric input in original order.
+   */
+  constexpr void factor(const Input& a) {
+    if constexpr (structured) {
+      if (!factor_structured(a)) return;
+    } else if (!factor_dense(a)) return;
+    this->compute_definiteness(pivots(), ScalarT{});
+  }
+
   /**
    * @brief Compute and pack the unpivoted LDL^T factors.
    *
    * @param[in] A Symmetric input matrix copied for in-place column updates.
+   * @return True if all pivot checks pass.
    */
-  constexpr void factor(Mat A) {
-    const auto& tol = config.tol;
-    auto ldl_t = [&]<std::size_t j = 0>(this auto&& self) -> bool {
+  constexpr bool factor_dense(Input A) {
+    auto ldl_t = [&A,
+                  &ldl = *this]<std::size_t j = 0>(this auto&& self) -> bool {
       // Advance one column at a time until L and D are complete.
       if constexpr (j >= SymmetricBase::N) return true;
       else {
         // The first pivot has no contributions from earlier columns.
         constexpr std::size_t next = j + 1;
         if constexpr (j == 0) {
-          if (constexpr_abs(A(0, 0)) < tol) return false;
+          if (!ldl.valid_pivot(A(0, 0))) return false;
 
           const auto A_col = get_block<next, SymmetricBase::N, 0, next>(A);
           const auto col_up = (T(1) / A(0, 0)) * A_col;
@@ -149,7 +310,7 @@ private:
           const auto A_row = get_block<j, next, 0, j>(A);
           A(j, j) = A(j, j) - (A_row * v)(0);
 
-          if (constexpr_abs(A(j, j)) < tol) return false;
+          if (!ldl.valid_pivot(A(j, j))) return false;
 
           if constexpr (next < SymmetricBase::N) {
             const auto A_col = get_block<next, SymmetricBase::N, j, next>(A);
@@ -166,76 +327,91 @@ private:
       }
     };
 
-    if (!ldl_t()) {
-      this->type = SymmetricOperatorType::INV;
-      return;
-    }
+    if (!ldl_t()) return false;
 
-    // Pack unit-lower L separately from diagonal D; D determines the inertia.
-    L_vec = get_lower_triangle(A);
-    D_vec = get_diag(A);
-
-    this->compute_definiteness(D_vec, config.tol);
+    factors = get_lower_triangle_with_diag(A);
+    return true;
   }
 
   /**
-   * @brief Solve the unit lower-triangular system L y = b.
+   * @brief Start of the stored part of row i for forward substitution.
    *
-   * @param[in] L_mat Unit lower-triangular factor.
-   * @param[in] b Right-hand side.
-   * @return Vector<T, N> containing y.
+   * Columns [first_column(i), i) are contiguous in elimination order.
+   * A band reaches back at most its bandwidth. Local rows start at their
+   * block boundary. Dense, packed and shared arrowhead rows start at zero.
    */
-  constexpr auto forward_solve(const Mat& L_mat, const Vector<T, N>& b) const {
-    Vector<T, N> y{};
+  static constexpr std::size_t first_column(std::size_t i) {
+    if constexpr (Banded<Input>)
+      return i > Input::bandwidth ? i - Input::bandwidth : 0;
+    else if constexpr (BlockDiagonal<Input> || ArrowheadOperator<Input>) {
+      if (i >= Input::blocks * Input::local_size) return 0;
+      return i - i % Input::local_size;
+    } else return 0;
+  }
+
+  /**
+   * @brief Subtract one triangular row's contributions from its right-hand
+   * side.
+   *
+   * Accumulate from zero first so opposite terms can cancel before touching
+   * a large rhs. If that correction is nonfinite, retry from rhs so it can
+   * cancel a large term instead. This assumes nontrapping arithmetic.
+   * Neither order guarantees a finite result. solve() checks the final vector.
+   *
+   * @param[in] rhs Current entry before substitution.
+   * @param[in] subtract_terms Subtracts the same terms from a supplied initial
+   * value on each call. It must leave the working vector unchanged.
+   */
+  static constexpr T solve_row(T rhs, auto subtract_terms) {
+    const T correction = subtract_terms(T{});
+    return std::isfinite(correction) ? rhs + correction : subtract_terms(rhs);
+  }
+
+  /**
+   * @brief Solve L y = P b with a unit lower-triangular factor.
+   *
+   * @param[in,out] x Right-hand side b on entry, P^T y on return.
+   */
+  constexpr void forward_solve(Vector<T, N>& x) const {
     for (std::size_t i = 0; i < N; ++i) {
-      T sum(0);
-      for (std::size_t j = 0; j < i; ++j) sum += L_mat(i, j) * y(j);
-      y(i) = b(i) - sum;
+      auto& rhs = x(permutation(i));
+      rhs = solve_row(rhs, [&](T value) {
+        for (auto j = first_column(i); j < i; ++j)
+          value -= factor_entry(i, j) * x(permutation(j));
+        return value;
+      });
     }
-    return y;
   }
 
   /**
-   * @brief Solve the diagonal system D z = y.
+   * @brief Solve D z = y using pivots in elimination order.
    *
-   * @param[in] y Right-hand side from forward substitution.
-   * @return Tuple (Vector<T, N> z, NumericalEvent event).
+   * @param[in,out] x P^T y on entry, P^T z on return.
    */
-  constexpr auto diag_solve(const Vector<T, N>& y) const {
-    Vector<T, N> z{};
-
-    AK_ASSERT(this->is_valid() &&
-              "LDL::diag_solve requires a valid factorization (non-singular)");
-    if (!this->is_valid())
-      return std::tuple(z, linalg::NumericalEvent::FACTORIZATION_FAILED);
-
-    for (std::size_t i = 0; i < N; ++i) z(i) = y(i) / D_vec(i);
-
-    return std::tuple(z, linalg::NumericalEvent::NONE);
+  constexpr void diag_solve(Vector<T, N>& x) const {
+    for (std::size_t j = 0; j < N; ++j) x(permutation(j)) /= factor_entry(j, j);
   }
 
   /**
-   * @brief Solve the unit upper-triangular system L^T x = z.
+   * @brief Solve L^T w = z by visiting columns of L in reverse order.
    *
-   * @param[in] L_mat Transpose of the stored unit lower-triangular factor.
-   * @param[in] z Right-hand side from the diagonal solve.
-   * @return Vector<T, N> containing x.
+   * @param[in,out] x P^T z on entry, solution P^T w in original order on
+   * return.
    */
-  constexpr auto back_solve(const Mat& L_mat, const Vector<T, N>& z) const {
-    Vector<T, N> x{};
-    for (int i = static_cast<int>(N) - 1; i >= 0; --i) {
-      T sum(0);
-      for (int j = i + 1; j < static_cast<int>(N); ++j)
-        sum += L_mat(i, j) * x(j);
-      x(i) = z(i) - sum;
+  constexpr void back_solve(Vector<T, N>& x) const {
+    for (std::size_t j = N; j-- > 0;) {
+      auto& rhs = x(permutation(j));
+      rhs = solve_row(rhs, [&](T value) {
+        for (auto i = next_row(j, j); i < N; i = next_row(j, i))
+          value -= factor_entry(i, j) * x(permutation(i));
+        return value;
+      });
     }
-    return x;
   }
 
-  /** @brief member variables */
-  config::FactorConfig<T> config; ///< factor config
-  Vector<T, DIM - N> L_vec;       ///< lower left triangle of factorization
-  Vector<T, N> D_vec;             ///< diag of factorization
+  config::FactorConfig<T> config; ///< Absolute pivot tolerance in config.tol.
+  /// The unit diagonal of L is implicit, leaving its slots available for D.
+  std::conditional_t<structured, Input, Vector<T, DIM>> factors{};
 };
 
 } // namespace linalg
