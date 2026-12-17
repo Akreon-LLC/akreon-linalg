@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <limits>
 #include <optional>
 
@@ -114,11 +115,19 @@ constexpr T constexpr_pow(T x, std::size_t power) {
 }
 
 /**
- * @brief Approximate a nonnegative square root with Newton iteration.
+ * @brief Compute a nonnegative square root.
  *
- * f(g) = g^2 - x to df/dg = 2 g
- * Newton formula : g_{k+1} = g_k - frac{g^2 - x} / {2 g_k} equivalent to 0.5 *
- * (g_n + x / g_n)
+ * Built-in floating-point types use std::sqrt at runtime and during constant
+ * evaluation when the library supports constexpr sqrt. The Newton fallback
+ * stops at the requested residual, a fixed point, or MAX_STEP_EVAL.
+ * Only the fallback uses g and tol.
+ *
+ * @warning Without C++26 constexpr math support, constant evaluation uses
+ * Newton iteration. The absolute squared-residual tolerance can allow large
+ * relative errors for small radicands. For large radicands, intermediate
+ * products can overflow and prevent constant evaluation. A fixed point or
+ * iteration limit returns the current estimate without reporting whether
+ * it met the tolerance.
  *
  * @param x Nonnegative radicand; a negative value returns `std::nullopt`.
  * @param g Positive initial guess; nonpositive guesses are replaced with one.
@@ -131,11 +140,14 @@ constexpr std::optional<T> constexpr_sqrt(T x, T g = 1e-10, T tol = 1e-10) {
   if (!(x >= T(0))) return std::nullopt;
   if (x == T(0)) return T(0);
 
+  if constexpr (std::floating_point<T>) {
 #if LINALG_HAS_CXX26_CONSTEXPR_CMATH
-  (void)g;
-  (void)tol;
-  return std::sqrt(x);
+    return std::sqrt(x);
 #else
+    if !consteval { return std::sqrt(x); }
+#endif
+  }
+
   if (!(g > T(0))) g = T(1);
 
   auto abs = [](const auto& val) { return val < T(0) ? -val : val; };
@@ -143,14 +155,19 @@ constexpr std::optional<T> constexpr_sqrt(T x, T g = 1e-10, T tol = 1e-10) {
   for (std::size_t k = 0; k < MAX_STEP_EVAL; ++k) {
     if (!(g > T(0))) g = T(1);
     if (abs(g * g - x) <= tol) return g;
-    g = T(0.5) * (g + constexpr_div_safe(x, g, g));
+    const T next = T(0.5) * (g + constexpr_div_safe(x, g, g));
+    if (next == g) return g;
+    g = next;
   }
   return g;
-#endif
 }
 
 /**
  * @brief Return a scalar square root with a sanitized fallback radicand.
+ *
+ * @warning Both radicands share the numerical limitations of constexpr_sqrt()
+ * during constant evaluation without C++26 constexpr math support. The floor
+ * handles domain errors only.
  *
  * @param x input scalar
  * @param floor minimum scalar for fallback
