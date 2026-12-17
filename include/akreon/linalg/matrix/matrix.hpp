@@ -88,6 +88,15 @@ struct Matrix {
   }
 
   /**
+   * @brief Access a stored coefficient by reference at a zero-based row and
+   * column.
+   * @return T& for a mutable matrix or const T& for a const matrix.
+   */
+  constexpr auto& ref(this auto& self, std::size_t i, std::size_t j) {
+    return self(i, j);
+  }
+
+  /**
    * @brief Copy one matrix row into a fixed-size vector.
    *
    * Returning a value deliberately keeps `Matrix` storage encapsulated. Use

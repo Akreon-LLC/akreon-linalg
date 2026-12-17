@@ -273,7 +273,7 @@ constexpr auto get_block(const Mat& A) {
  * @return Updated matrix copy.
  */
 template <std::size_t StartRow, std::size_t EndRow, std::size_t StartCol,
-          std::size_t EndCol, MatrixContainer Mat>
+          std::size_t EndCol, WritableMatrix Mat>
   requires(EndRow - StartRow <= mat_rows_v<Mat> && StartRow < mat_rows_v<Mat> &&
            EndCol - StartCol <= mat_cols_v<Mat> && StartCol < mat_cols_v<Mat>)
 constexpr auto set_block(Mat A,
@@ -412,22 +412,12 @@ template <std::size_t N, FieldVector Vec>
 constexpr auto make_smat(const Vec& L) {
   using T = vector_element_t<Vec>;
   Matrix<T, N, N> S{};
-  for (std::size_t i = 0; i < N; ++i) {
-    for (std::size_t j = 0; j <= i; ++j) {
-      const auto idx = i * (i + 1) / 2 + j;
-      S(i, j) = L(idx);
-      if (i != j) S(i, j) /= linalg::sqrt2_v<T>;
-    }
+  for (std::size_t i = 0, k = 0; i < N; ++i) {
+    for (std::size_t j = 0; j < i; ++j, ++k)
+      S(i, j) = S(j, i) = L(k) / sqrt2_v<T>;
+    S(i, i) = L(k++);
   }
-  const auto S_T = transpose(S);
-  Matrix<T, N, N> res{};
-  for (std::size_t i = 0; i < N; ++i) {
-    for (std::size_t j = 0; j < N; ++j) {
-      if (i >= j) res(i, j) = S(i, j);
-      else res(i, j) = S_T(i, j);
-    }
-  }
-  return res;
+  return S;
 }
 
 /**

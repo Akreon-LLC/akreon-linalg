@@ -29,6 +29,13 @@ concept MatrixContainer = requires {
   { mat_cols_v<Mat> } -> std::convertible_to<std::size_t>;
 } && Field<matrix_scalar_t<Mat>>;
 
+/// Algorithms replacing arbitrary blocks need independently writable entries.
+template <class Mat>
+concept WritableMatrix =
+    MatrixContainer<Mat> && requires(Mat& a, std::size_t i, std::size_t j) {
+      { a(i, j) } -> std::same_as<matrix_scalar_t<Mat>&>;
+    };
+
 /** @brief Matrix container whose compile-time row and column counts are equal.
  */
 template <class Mat>
@@ -42,6 +49,14 @@ concept RealMatrix = MatrixContainer<Mat> && Real<matrix_scalar_t<Mat>>;
 /** @brief Matrix container with a complex scalar field. */
 template <class Mat>
 concept ComplexMatrix = MatrixContainer<Mat> && Complex<matrix_scalar_t<Mat>>;
+
+/// Scaling must produce coefficients storable in the original matrix field.
+template <class Mat, class Alpha>
+concept MatScaleCompatible =
+    MatrixContainer<Mat> && Field<Alpha> &&
+    requires(const matrix_scalar_t<Mat>& x, const Alpha& alpha) {
+      { alpha * x } -> std::convertible_to<matrix_scalar_t<Mat>>;
+    };
 
 /**
  * @brief Compile-time compatibility contract for matrix-vector multiplication.

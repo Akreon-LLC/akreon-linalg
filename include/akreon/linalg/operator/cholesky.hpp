@@ -17,9 +17,10 @@ namespace linalg {
  * @tparam Mat Real square matrix type.
  */
 template <SquareMatrix Mat>
-struct Cholesky : SymmetricOperator<Mat, Cholesky<Mat>> {
+  requires RealMatrix<Mat> && WritableMatrix<std::remove_cvref_t<Mat>>
+struct Cholesky : SymmetricOperator<Mat> {
   /// @brief alias for symmetric operators
-  using SymmetricBase = SymmetricOperator<Mat, Cholesky<Mat>>;
+  using SymmetricBase = SymmetricOperator<Mat>;
   using typename SymmetricBase::ComplexT;
   using typename SymmetricBase::ScalarT;
   using typename SymmetricBase::T;

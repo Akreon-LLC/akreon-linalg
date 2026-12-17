@@ -35,7 +35,8 @@ enum struct NumericalEvent : uint8_t {
 
   // failure
   FACTORIZATION_FAILED,
-  EVD_FAILED
+  EVD_FAILED,
+  NONFINITE_SOLUTION
 };
 
 /**
@@ -47,7 +48,8 @@ enum struct NumericalEvent : uint8_t {
  */
 inline constexpr bool is_fatal_event(NumericalEvent event) {
   return event == NumericalEvent::FACTORIZATION_FAILED ||
-         event == NumericalEvent::EVD_FAILED;
+         event == NumericalEvent::EVD_FAILED ||
+         event == NumericalEvent::NONFINITE_SOLUTION;
 }
 
 } // namespace linalg

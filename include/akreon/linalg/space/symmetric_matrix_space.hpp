@@ -47,7 +47,7 @@ struct coordinate_map<SymmetricMatrixSpace<T, Dim>> {
   using Space = SymmetricMatrixSpace<T, Dim>;
 
   static constexpr auto to_coordinates(const space_element_t<Space>& element) {
-    return element.svec;
+    return get_svec(element);
   }
 
   static constexpr auto from_coordinates(

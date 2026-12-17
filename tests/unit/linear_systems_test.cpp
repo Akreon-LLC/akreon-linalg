@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <iostream>
+#include <limits>
 
 #include "akreon/linalg/linalg.hpp"
 #include <akreon/linalg/test_helpers.hpp>
@@ -583,4 +584,349 @@ TEST_CASE("Complex QR preserves a small leading phase", "[qr][regression]") {
   STATIC_REQUIRE(std::get<1>(inverse) == NumericalEvent::NONE);
   STATIC_REQUIRE(all_equal(A * std::get<0>(inverse),
                            make_identity<std::complex<double>, 2>(), 1e-9));
+}
+
+TEST_CASE("LDL cancels large terms before subtracting from the RHS", "[LDL]") {
+  constexpr auto h = 0.75 * std::numeric_limits<double>::max();
+  SECTION("Forward substitution") {
+    constexpr Vectord<3> b{h, h, h};
+    constexpr auto arrow = [] {
+      ArrowheadMatrix<double, 2> a{};
+      a.ref(1, 1) = a.ref(2, 2) = 4;
+      a.ref(0, 1) = -4;
+      a.ref(0, 2) = 4;
+      a.ref(0, 0) = 12;
+      return a;
+    }();
+    // The last elimination row is h - (-h + h). Adding h to h first overflows.
+    constexpr auto result = LDL(arrow).solve(b);
+    STATIC_REQUIRE(std::get<1>(result) == NumericalEvent::NONE);
+    STATIC_REQUIRE(std::get<0>(result) == Vectord<3>{h / 4, h / 2, 0.0});
+
+    constexpr auto packed = [](double coupling) {
+      PackedSymmetricMatrix<double, 3> a{};
+      a.ref(0, 0) = a.ref(1, 1) = 4;
+      a.ref(2, 0) = coupling;
+      a.ref(2, 1) = 4;
+      a.ref(2, 2) = 12;
+      return a;
+    };
+    constexpr auto check = [b](const auto& m) {
+      const auto [y, status] = LDL(m).solve(b);
+      return status == NumericalEvent::NONE &&
+             y == Vectord<3>{h / 2, 0.0, h / 4};
+    };
+    STATIC_REQUIRE(check(packed(-4)));
+    STATIC_REQUIRE(check(packed(-4).to_dense()));
+
+    // Now h - (h + h) needs the RHS to participate in cancellation.
+    // Exercise the overflow and retry at runtime.
+    const auto [z, status] = LDL(packed(4)).solve(b);
+    REQUIRE(status == NumericalEvent::NONE);
+    REQUIRE(z == Vectord<3>{h / 2, h / 2, -h / 4});
+  }
+
+  SECTION("Back substitution") {
+    // D = I/4 and L(1,0) = -1, L(2,0) = 1. The diagonal solve gives (h,h,h).
+    constexpr auto banded = [](double coupling) {
+      BandedMatrix<double, 3, 2> a{};
+      a.ref(0, 0) = 0.25;
+      a.ref(1, 0) = a.ref(2, 1) = coupling;
+      a.ref(2, 0) = 0.25;
+      a.ref(1, 1) = a.ref(2, 2) = 0.5;
+      return a;
+    };
+    constexpr auto result =
+        LDL(banded(-0.25)).solve(Vectord<3>{h / 4, 0.0, h / 2});
+    STATIC_REQUIRE(std::get<1>(result) == NumericalEvent::NONE);
+    STATIC_REQUIRE(std::get<0>(result) == Vectord<3>{h, h, h});
+
+    // The correction overflows before the runtime retry.
+    const auto [y, status] =
+        LDL(banded(0.25)).solve(Vectord<3>{h / 4, h / 2, h / 2});
+    REQUIRE(status == NumericalEvent::NONE);
+    REQUIRE(y == Vectord<3>{-h, h, h});
+  }
+}
+
+TEST_CASE("LDL reports a fatal event for nonfinite solutions", "[LDL]") {
+  constexpr auto a = [] {
+    BlockDiagonalMatrix<double, 2, 1> m{};
+    m.ref(0, 0) = -1;
+    m.ref(1, 1) = 0.5;
+    return m;
+  }();
+  STATIC_REQUIRE(LDL(a).is_ind());
+  STATIC_REQUIRE(LDL(a.to_dense()).is_ind());
+  STATIC_REQUIRE(is_fatal_event(NumericalEvent::NONFINITE_SOLUTION));
+  // Overflow and NaN arithmetic need runtime evaluation.
+  const auto check = [](const auto& m) {
+    const auto f = LDL(m);
+    for (double value : {std::numeric_limits<double>::max(),
+                         std::numeric_limits<double>::infinity(),
+                         std::numeric_limits<double>::quiet_NaN()}) {
+      const auto [x, event] = f.solve(Vectord<2>{1.0, value});
+      REQUIRE(event == NumericalEvent::NONFINITE_SOLUTION);
+      REQUIRE(x == Vectord<2>{});
+      auto rhs = make_identity<double, 2>();
+      rhs(1, 1) = value;
+      const auto [y, status] = f.apply(rhs);
+      REQUIRE(status == event);
+      REQUIRE(all_equal(y, Matrix<double, 2, 2>{}));
+    }
+  };
+  check(a);
+  check(a.to_dense());
+}
+
+TEST_CASE("LDL solves coupled systems in original coordinates at compile time",
+          "[LDL]") {
+  STATIC_REQUIRE([] {
+    ArrowheadMatrix<double, 2> a{};
+    a.ref(0, 0) = 4;
+    a.ref(1, 0) = 1;
+    a.ref(2, 0) = 2;
+    a.ref(1, 1) = 1;
+    a.ref(2, 2) = 2;
+    Vector<double, 3> b{};
+    b(0) = 12;
+    b(1) = 3;
+    b(2) = 8;
+    const auto solves = [&](const auto& m) {
+      const auto [x, event] = LDL(m).solve(b);
+      return event == NumericalEvent::NONE && constexpr_abs(x(0) - 1) < 1e-12 &&
+             constexpr_abs(x(1) - 2) < 1e-12 && constexpr_abs(x(2) - 3) < 1e-12;
+    };
+    return solves(a) && solves(a.to_dense()) && b(0) == 12 && b(1) == 3 &&
+           b(2) == 8;
+  }());
+}
+
+TEST_CASE("LDL counts accepted pivots at the tolerance boundary by sign",
+          "[LDL]") {
+  constexpr auto a = [] {
+    BandedMatrix<double, 2, 0> m{};
+    m.ref(0, 0) = 1;
+    m.ref(1, 1) = -0.5;
+    return m;
+  }();
+  constexpr auto check = [](const auto& m) {
+    const auto f = LDL(m, config::FactorConfig<double>{.tol = 0.5});
+    if (!f.is_valid() || !f.is_ind()) return false;
+    const auto [x, event] = f.solve(Vectord<2>{1.0, 1.0});
+    const auto [inverse, apply_event] = f.apply(make_identity<double, 2>());
+    return event == NumericalEvent::INDEFINITE_FACTORIZATION &&
+           x == Vectord<2>{1.0, -2.0} && apply_event == event &&
+           inverse(1, 1) == -2;
+  };
+  STATIC_REQUIRE(check(a));
+  STATIC_REQUIRE(check(a.to_dense()));
+}
+
+TEST_CASE("Arrowhead LDL preserves the Convex solve and apply interface",
+          "[LDL]") {
+  constexpr auto arrow = [](double shared) {
+    ArrowheadMatrix<double, 2> m{};
+    m.shared.ref(0, 0) = shared;
+    m.diagonal[0].ref(0, 0) = -1;
+    m.diagonal[1].ref(0, 0) = 1;
+    return m;
+  };
+  constexpr config::FactorConfig<double> cfg{.tol = 1e-12};
+  constexpr auto f = LDL(arrow(2), cfg);
+  constexpr auto dense = LDL(arrow(2).to_dense(), cfg);
+  constexpr Vectord<3> b{0.0, 3.0, 0.0};
+  constexpr Matrix<double, 2, 3> a{b, Vectord<3>{4.0, 0.0, 0.0}};
+  constexpr auto rhs = transpose(a);
+  STATIC_REQUIRE(std::same_as<decltype(f.solve(b)), decltype(dense.solve(b))>);
+  STATIC_REQUIRE(
+      std::same_as<decltype(f.apply(rhs)), decltype(dense.apply(rhs))>);
+  constexpr auto solved = f.solve(b);
+  constexpr auto applied = f.apply(rhs);
+  constexpr auto event = std::get<1>(solved);
+  STATIC_REQUIRE(f.is_valid());
+  STATIC_REQUIRE(event == NumericalEvent::INDEFINITE_FACTORIZATION);
+  STATIC_REQUIRE_FALSE(is_fatal_event(event));
+  STATIC_REQUIRE(std::get<1>(applied) == event);
+  STATIC_REQUIRE(std::get<0>(solved)(1) == -3);
+  STATIC_REQUIRE(std::get<0>(applied)(1, 0) == -3);
+  STATIC_REQUIRE(std::get<0>(applied)(0, 1) == 2);
+  STATIC_REQUIRE(std::get<1>(dense.solve(b)) == event);
+  STATIC_REQUIRE(std::get<1>(dense.apply(rhs)) == event);
+  constexpr auto failed = LDL(arrow(0), cfg);
+  STATIC_REQUIRE_FALSE(failed.is_valid());
+  STATIC_REQUIRE(is_fatal_event(std::get<1>(failed.solve(b))));
+  STATIC_REQUIRE(is_fatal_event(std::get<1>(failed.apply(rhs))));
+}
+
+namespace {
+template <class A>
+concept CanLDL = requires(const A& a) { LDL(a); };
+
+template <class A>
+concept CanCholesky = requires(const A& a) { Cholesky(a); };
+
+template <class A>
+constexpr bool structured_contract() {
+  A a{};
+  for (std::size_t i = 0; i < A::N; ++i) a.ref(i, i) = 2;
+  static_assert(EndomorphicOperator<A>);
+  Vector<double, A::N> x{};
+  x(0) = 3;
+  if (linalg::apply(a, x)(0) != 6) return false;
+  const auto input = a;
+  const LDL<decltype(input)> f(input);
+  const LDL<decltype((input))> ref(input);
+  static_assert(
+      std::same_as<decltype(a - a), A> && std::same_as<decltype(a + a), A> &&
+      std::same_as<decltype(2.0 * a), A> && std::same_as<decltype(a * 2.0), A>);
+  static_assert(!WritableMatrix<A> && !CanCholesky<A>);
+  return f.is_pd() && ref.is_pd() && f(0, 0) == 2 && (a - a)(0, 0) == 0 &&
+         (a + a)(0, 0) == 4 && (2.0 * a)(0, 0) == 4 && (a * 2.0)(0, 0) == 4;
+}
+} // namespace
+
+TEST_CASE("Hermitian storage conjugates only the upper triangle", "[matrix]") {
+  using C = std::complex<double>;
+  using M = Matrix<C, 2, 2>;
+  constexpr M a{Vector<C, 2>{C{2}, C{1, 1}}, Vector<C, 2>{C{1, -1}, C{2}}};
+  STATIC_REQUIRE_FALSE(CanLDL<M>);
+  STATIC_REQUIRE_FALSE(CanCholesky<M>);
+  constexpr SymmetricMatrix h(a);
+  STATIC_REQUIRE(h.is_pd());
+  STATIC_REQUIRE(h(0, 1) == a(0, 1));
+  STATIC_REQUIRE(h(1, 0) == a(1, 0));
+  STATIC_REQUIRE(h(1, 1) == a(1, 1));
+  constexpr M invalid{Vector<C, 2>{C{2}, C{1, -1}},
+                      Vector<C, 2>{C{1, -1}, C{2}}};
+  STATIC_REQUIRE_FALSE(SymmetricMatrix(invalid).is_valid());
+}
+
+TEST_CASE(
+    "Symmetric classification starts invalid and includes tolerance boundaries",
+    "[matrix]") {
+  STATIC_REQUIRE([] {
+    SymmetricOperator<Matrix<double, 2, 2>> op(Matrix<double, 2, 2>{});
+    if (op.is_valid()) return false;
+    const auto classify = [&](double a, double b) {
+      op.compute_definiteness(Vectord<2>{a, b}, 0.5);
+      return op.type;
+    };
+    using Type = SymmetricOperatorType;
+    return classify(0, 0) == Type::PSD && classify(1, -0.5) == Type::PSD &&
+           classify(-1, 0.5) == Type::NSD && classify(-1, -1) == Type::ND &&
+           classify(1, 1) == Type::PD && classify(1, -1) == Type::IND;
+  }());
+}
+
+TEST_CASE("LDL rejects zero and nonfinite pivots even at zero tolerance",
+          "[LDL]") {
+  constexpr auto rejected = [](double pivot) {
+    const config::FactorConfig<double> cfg{.tol = 0};
+    for (std::size_t j = 0; j < 2; ++j) {
+      BandedMatrix<double, 2, 0> a{};
+      a.ref(j, j) = pivot;
+      a.ref(1 - j, 1 - j) = 1;
+      if (LDL(a, cfg).is_valid() || LDL(a.to_dense(), cfg).is_valid())
+        return false;
+    }
+    return true;
+  };
+  STATIC_REQUIRE(rejected(0.0));
+  STATIC_REQUIRE(rejected(std::numeric_limits<double>::infinity()));
+  // Updating the second dense pivot performs NaN arithmetic at runtime.
+  REQUIRE(rejected(std::numeric_limits<double>::quiet_NaN()));
+}
+
+TEST_CASE("Dense LDL preserves unscaled input coefficients", "[LDL]") {
+  STATIC_REQUIRE([] {
+    Matrix<double, 2, 2> a{};
+    a(0, 0) = a(1, 1) = 8;
+    // Scaling 7 by sqrt(2) and back loses precision in double.
+    a(0, 1) = a(1, 0) = 7;
+    const auto f = LDL(a);
+    a(1, 0) = 0;
+    return f.is_valid() && f(0, 1) == 7 && f(1, 0) == 7 && f(1, 1) == 8;
+  }());
+}
+
+TEST_CASE("Matrix references preserve constness and storage identity",
+          "[matrix]") {
+  STATIC_REQUIRE([] {
+    const auto check = []<class A>(A& a, std::size_t i, std::size_t j) {
+      const A& read = a;
+      static_assert(std::same_as<decltype(a.ref(i, j)), double&>);
+      static_assert(std::same_as<decltype(read.ref(i, j)), const double&>);
+      a.ref(i, j) = 7;
+      if (&read.ref(i, j) != &a.ref(i, j) || read(i, j) != 7) return false;
+      if constexpr (SymmetricMatrixContainer<A>)
+        return &read.ref(j, i) == &a.ref(i, j);
+      else return &read.ref(i, j) == &read(i, j);
+    };
+    Matrix<double, 2, 3> dense{};
+    PackedSymmetricMatrix<double, 3> packed{};
+    BandedMatrix<double, 4, 1> band{};
+    BlockDiagonalMatrix<double, 2, 2> blocks{};
+    ArrowheadMatrix<double, 2, 2, 2> arrow{};
+    return check(dense, 1, 2) && check(packed, 0, 2) && check(band, 2, 3) &&
+           band(0, 2) == 0 && check(blocks, 2, 3) && blocks(1, 2) == 0 &&
+           check(arrow, 0, 1) && check(arrow, 1, 4) && check(arrow, 4, 5) &&
+           arrow(2, 4) == 0;
+  }());
+}
+
+TEST_CASE("Dense matrix scaling works on either side", "[matrix]") {
+  STATIC_REQUIRE([] {
+    Matrix<double, 2, 3> a{};
+    a(1, 2) = 3;
+    static_assert(std::same_as<decltype(a * 2.0), decltype(a)>);
+    return (a * 2.0)(1, 2) == 6 && (2.0 * a)(1, 2) == 6;
+  }());
+}
+
+TEST_CASE("Packed symmetric writes share storage across triangles", "[LDL]") {
+  STATIC_REQUIRE(PackedSymmetricMatrix<double, 3>::STORAGE_SIZE == 6);
+  STATIC_REQUIRE([] {
+    PackedSymmetricMatrix<double, 3> a{};
+    a.ref(0, 2) = 5;
+    if (a(2, 0) != 5 || &a.ref(0, 2) != &a.ref(2, 0)) return false;
+    a.ref(2, 0) = -3;
+    return a(0, 2) == -3 && a(1, 1) == 0 && a(2, 1) == 0;
+  }());
+}
+
+TEST_CASE("Structured storage and factor dispatch", "[LDL]") {
+  using ComplexMatrix3 = Matrix<std::complex<double>, 3, 3>;
+  STATIC_REQUIRE(WritableMatrix<ComplexMatrix3>);
+  STATIC_REQUIRE_FALSE(WritableMatrix<const ComplexMatrix3>);
+  STATIC_REQUIRE_FALSE(WritableMatrix<const Hessenberg<ComplexMatrix3>>);
+  STATIC_REQUIRE_FALSE(WritableMatrix<Hessenberg<ComplexMatrix3>>);
+  STATIC_REQUIRE(CanCholesky<Matrix<double, 3, 3>>);
+  STATIC_REQUIRE(structured_contract<ArrowheadMatrix<double, 2>>());
+  STATIC_REQUIRE(structured_contract<BandedMatrix<double, 4, 1>>());
+  STATIC_REQUIRE(structured_contract<BlockDiagonalMatrix<double, 2, 2>>());
+  STATIC_REQUIRE(structured_contract<PackedSymmetricMatrix<double, 1>>());
+  using DenseFactor = LDL<Matrix<double, 6, 6>>;
+  STATIC_REQUIRE(sizeof(LDL<PackedSymmetricMatrix<double, 6>>) <=
+                 sizeof(DenseFactor));
+  STATIC_REQUIRE(sizeof(LDL<BandedMatrix<double, 6, 5>>) <=
+                 sizeof(DenseFactor));
+  STATIC_REQUIRE(ArrowheadMatrix<double, 2>::STORAGE_SIZE == 5);
+  STATIC_REQUIRE(BandedMatrix<double, 5, 2>::STORAGE_SIZE == 12);
+  STATIC_REQUIRE(BlockDiagonalMatrix<double, 3, 2>::STORAGE_SIZE == 9);
+  STATIC_REQUIRE([] {
+    ArrowheadMatrix<double, 2> a{};
+    a.shared.ref(0, 0) = 4;
+    a.diagonal[0].ref(0, 0) = 2;
+    a.diagonal[1].ref(0, 0) = 1;
+    a.coupling[0](0, 0) = 1;
+    const auto factor = LDL(a);
+    static_assert(std::same_as<decltype(factor(0, 1)), double>);
+    if (factor(0, 1) != 1 || a(1, 2) != 0 || a(0, 1) != 1 ||
+        !Cholesky(a.to_dense()).is_pd())
+      return false;
+    a.diagonal[0].ref(0, 0) = 1e-12;
+    return !LDL(a).is_valid() &&
+           LDL(a, config::FactorConfig<double>{.tol = 1e-14}).is_valid();
+  }());
 }

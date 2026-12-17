@@ -12,6 +12,8 @@
 
 #include "akreon/linalg/linalg.hpp"
 #include "akreon/linalg/norms/norm_traits.hpp"
+#include "akreon/linalg/operator/hessian.hpp"
+#include "akreon/linalg/operator/hessenberg.hpp"
 #include "akreon/linalg/operator/operator_traits.hpp"
 
 namespace {
@@ -179,6 +181,10 @@ TEST_CASE("linalg compile-time contracts", "[linalg][contracts]") {
   STATIC_REQUIRE(linalg::LinearOperator<const SquareMatrix&>);
   STATIC_REQUIRE(linalg::LinearOperator<RectangularMatrix>);
   STATIC_REQUIRE(linalg::EndomorphicOperator<SquareMatrix>);
+  STATIC_REQUIRE(linalg::EndomorphicOperator<linalg::Hessian<SquareMatrix>>);
+  STATIC_REQUIRE(linalg::EndomorphicOperator<linalg::Hessenberg<SquareMatrix>>);
+  STATIC_REQUIRE(
+      linalg::EndomorphicOperator<linalg::SymmetricOperator<SquareMatrix>>);
   STATIC_REQUIRE(!linalg::EndomorphicOperator<RectangularMatrix>);
   STATIC_REQUIRE(std::same_as<linalg::operator_domain_t<RectangularMatrix>,
                               linalg::Vector<double, 3>>);
@@ -201,6 +207,7 @@ TEST_CASE("coordinate maps round trip", "[linalg][contracts][space]") {
   constexpr linalg::space_element_t<SymmetricCoordinates> element{symmetric};
   constexpr auto svec = linalg::coordinates<SymmetricCoordinates>(element);
   STATIC_REQUIRE(svec(0) == 2.0);
+  STATIC_REQUIRE(svec(1) == linalg::sqrt2_v<double>);
   STATIC_REQUIRE(svec(2) == 2.0);
   constexpr auto reconstructed =
       linalg::from_coordinates<SymmetricCoordinates>(svec);

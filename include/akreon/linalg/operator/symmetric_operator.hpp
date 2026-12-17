@@ -5,155 +5,91 @@
 
 #pragma once
 
-#include "akreon/linalg/assert.hpp"
-#include "endomorphism.hpp"
+#include "akreon/linalg/linalg_util.hpp"
+#include "akreon/linalg/matrix/structured_matrix.hpp"
 #include "operator_traits.hpp"
 
 namespace linalg {
 
 /**
- * @brief Symmetric linear operator CRTP base
+ * @brief Retain the original symmetric operator separately from its factors.
+ *
+ * @tparam Mat Square matrix stored in its native structured layout or as
+ * the unscaled lower triangle of a dense input.
  */
-template <SquareMatrix Mat, typename Derived>
-struct SymmetricOperator : Endomorphism<Mat, SymmetricOperator<Mat, Derived>> {
-  /// @brief alias to extract base types
-  using OperatorBase = Endomorphism<Mat, SymmetricOperator<Mat, Derived>>;
-  using typename OperatorBase::ComplexT;
-  using typename OperatorBase::ScalarT;
-  using typename OperatorBase::T;
-
-  /// @brief extract N from base
-  using OperatorBase::N;
+template <SquareMatrix Mat>
+struct SymmetricOperator {
+  using T = matrix_scalar_t<Mat>;
+  using ScalarT = real_type_t<T>;
+  using ComplexT = std::complex<ScalarT>;
+  static constexpr std::size_t N = mat_rows_v<Mat>;
 
   /// @brief helpers to get DIM from mat
   static constexpr std::size_t DIM = (N * (N + 1)) / 2;
 
-  /**
-   * @brief CTOR
-   *
-   * @param Mat A
-   */
-  constexpr explicit SymmetricOperator(const Mat& A) : svec(get_svec(A)) {}
+private:
+  using Storage = std::conditional_t<SymmetricMatrixContainer<Mat>,
+                                     std::remove_cvref_t<Mat>, Vector<T, DIM>>;
+  Storage original;
 
-  /**
-   * @brief get element at (i,j) index
-   *
-   * @param row index
-   * @param col index
-   *
-   * @return element
-   */
+  static constexpr Storage store(const Mat& a) {
+    if constexpr (SymmetricMatrixContainer<Mat>) return a;
+    else return get_lower_triangle_with_diag(a);
+  }
+
+public:
+  /// Preserve the input coefficients for subsequent reads.
+  constexpr explicit SymmetricOperator(const Mat& a) : original(store(a)) {}
+
+  /// Read a coefficient in original matrix order.
   constexpr auto operator()(std::size_t i, std::size_t j) const {
-    const auto x = svec(index(i, j));
-    if (i == j) return x;
-    return x / sqrt2_v<T>;
+    if constexpr (SymmetricMatrixContainer<Mat>) return original(i, j);
+    else {
+      const auto value = original(detail::packed_index<N>(i, j));
+      if constexpr (Complex<T>) {
+        if (i < j) return std::conj(value);
+      }
+      return value;
+    }
   }
 
-  /**
-   * @brief index from (row, col)
-   *
-   * @param std::size_t i = row index
-   * @param std::size_t j = col index
-   *
-   * @return index
-   */
-  constexpr std::size_t index(std::size_t i, std::size_t j) const {
-    AK_ASSERT((j < N && i < N) &&
-              "SymmetricOperator index expects row/col inside [0, N)");
-    if (i >= j) return i * (i + 1) / 2 + j;
-    return j * (j + 1) / 2 + i;
-  }
-
-  /**
-   * @brief is pd check
-   *
-   * @return T/F
-   */
   constexpr bool is_pd() const { return type == SymmetricOperatorType::PD; }
-
-  /**
-   * @brief is nd check
-   *
-   * @return T/F
-   */
   constexpr bool is_nd() const { return type == SymmetricOperatorType::ND; }
-
-  /**
-   * @brief is psd check
-   *
-   * @return T/F
-   */
   constexpr bool is_psd() const {
-    return type == SymmetricOperatorType::PD ||
-           type == SymmetricOperatorType::PSD;
+    return is_pd() || type == SymmetricOperatorType::PSD;
   }
-
-  /**
-   * @brief is nsd check
-   *
-   * @return T/F
-   */
   constexpr bool is_nsd() const {
-    return type == SymmetricOperatorType::ND ||
-           type == SymmetricOperatorType::NSD;
+    return is_nd() || type == SymmetricOperatorType::NSD;
   }
-
-  /**
-   * @brief is indefinite
-   *
-   * @return T/F
-   */
   constexpr bool is_ind() const { return type == SymmetricOperatorType::IND; }
-
-  /**
-   * @brief is valid
-   *
-   * @return T/F
-   */
   constexpr bool is_valid() const { return type != SymmetricOperatorType::INV; }
 
-  /**
-   * @brief compute definiteness
-   *
-   * @param vec (diagonal of elements)
-   *
-   * @return void
-   */
+  /// Classify real eigenvalues or pivots. Values within tolerance count as
+  /// zero.
   template <typename DiagT>
   constexpr void compute_definiteness(const Vector<DiagT, N>& diag,
                                       const ScalarT& tol) {
-    std::size_t npos = 0, nneg = 0, nzero = 0;
-
-    auto classify_scalar = [&](const auto& d_real) {
-      if (d_real > tol) ++npos;
-      else if (d_real < -tol) ++nneg;
-      else ++nzero;
+    bool positive = false;
+    bool negative = false;
+    bool zero = false;
+    auto classify = [&](const auto& value) {
+      if (value > tol) positive = true;
+      else if (value < -tol) negative = true;
+      else zero = true;
     };
-
-    if constexpr (is_complex_v<DiagT>) {
-      for (const auto& d : diag) classify_scalar(d.real());
-    } else {
-      for (const auto& d : diag) classify_scalar(d);
+    for (const auto& d : diag) {
+      if constexpr (is_complex_v<DiagT>) classify(d.real());
+      else classify(d);
     }
 
-    if (nneg == 0 && nzero == 0) type = SymmetricOperatorType::PD;
-    else if (nneg == 0 && nzero > 0) type = SymmetricOperatorType::PSD;
-    else if (npos == 0 && nzero == 0) type = SymmetricOperatorType::ND;
-    else if (npos == 0 && nzero > 0) type = SymmetricOperatorType::NSD;
-    else type = SymmetricOperatorType::IND;
+    if (positive && negative) type = SymmetricOperatorType::IND;
+    else if (negative)
+      type = zero ? SymmetricOperatorType::NSD : SymmetricOperatorType::ND;
+    // Preserve the PSD classification of the all-zero matrix.
+    else type = zero ? SymmetricOperatorType::PSD : SymmetricOperatorType::PD;
   }
 
-  /**
-   * @brief self
-   *
-   * @return self
-   */
-  constexpr const Derived& self() const { return static_cast<Derived&>(*this); }
-
-  /** @brief member variables */
-  SymmetricOperatorType type; //< SymmetricOperatorType value
-  Vector<T, DIM> svec;        //< Data stored as svec(A): lower triangle with
-                              // sqrt(2)-scaled off-diagonals
+  SymmetricOperatorType type = SymmetricOperatorType::INV;
 };
 
 } // namespace linalg

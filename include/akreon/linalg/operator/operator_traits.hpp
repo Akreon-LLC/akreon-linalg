@@ -6,6 +6,7 @@
 #pragma once
 
 #include "akreon/linalg/constants.hpp"
+#include "akreon/linalg/matrix/structured_matrix.hpp"
 #include "akreon/linalg/space/space_concepts.hpp"
 #include "akreon/linalg/space/coordinate_map.hpp"
 
@@ -23,12 +24,8 @@ enum struct SymmetricOperatorType { INV = 0, IND, PSD, PD, NSD, ND };
 /// @brief differential type
 enum struct DifferentialType { PUSHFORWARD, PULLBACK };
 
-/// @brief forward declaration for linear operator
-template <SquareMatrix Mat, typename Derived>
-struct Endomorphism;
-
 /// @brief forward declaration for symmetric operator
-template <SquareMatrix Mat, typename Derived>
+template <SquareMatrix Mat>
 struct SymmetricOperator;
 
 /// @brief forward declaration for a matrix
@@ -45,6 +42,7 @@ struct Hessian;
 
 /// @brief forward declaration of LDL^T operator
 template <SquareMatrix Mat>
+  requires RealMatrix<Mat>
 struct LDL;
 
 /// @brief forward declaration of P(x) / P(x^{-1})
@@ -53,6 +51,7 @@ struct QuadraticRep;
 
 /// @brief forward declaration of cholesky
 template <SquareMatrix Mat>
+  requires RealMatrix<Mat> && WritableMatrix<std::remove_cvref_t<Mat>>
 struct Cholesky;
 
 /// @brief type traits definition for symmetric matrices (subspace of R^n)
@@ -99,18 +98,9 @@ struct coordinate_map<SymmetricMatrix<Mat>> {
   }
 };
 
-/// @brief mat type traits definition for linear operator
-template <SquareMatrix Mat, typename Derived>
-struct mat_traits<Endomorphism<Mat, Derived>> {
-  using value_type = matrix_scalar_t<Mat>;
-  static constexpr std::size_t ROWS = mat_rows_v<Mat>;
-  static constexpr std::size_t COLS = mat_cols_v<Mat>;
-  using MatT = Mat;
-};
-
 /// @brief mat type traits definition for symmetric operator
-template <SquareMatrix Mat, typename Derived>
-struct mat_traits<SymmetricOperator<Mat, Derived>> {
+template <SquareMatrix Mat>
+struct mat_traits<SymmetricOperator<Mat>> {
   using value_type = matrix_scalar_t<Mat>;
   static constexpr std::size_t ROWS = mat_rows_v<Mat>;
   static constexpr std::size_t COLS = mat_cols_v<Mat>;
@@ -171,18 +161,9 @@ struct mat_traits<Cholesky<Mat>> {
   using MatT = Mat;
 };
 
-/// @brief vec type traits for linear operator
-template <SquareMatrix Mat, typename Derived>
-struct vector_traits<Endomorphism<Mat, Derived>> {
-  using element_type = matrix_scalar_t<Mat>;
-  static constexpr std::size_t N = mat_rows_v<Mat>;
-  static constexpr std::size_t dim = N * N;
-  using Vec = Vector<element_type, N>;
-};
-
 /// @brief vec type traits for symmetric operator
-template <SquareMatrix Mat, typename Derived>
-struct vector_traits<SymmetricOperator<Mat, Derived>> {
+template <SquareMatrix Mat>
+struct vector_traits<SymmetricOperator<Mat>> {
   using element_type = matrix_scalar_t<Mat>;
   static constexpr std::size_t N = mat_rows_v<Mat>;
   static constexpr std::size_t dim = N * (N + 1) / 2;
@@ -267,6 +248,15 @@ struct operator_traits<Matrix<T, Rows, Cols>> {
   using matrix_type = Matrix<T, Rows, Cols>;
 };
 
+/// Structured symmetric matrices act on vectors in their public ordering.
+template <SymmetricMatrixContainer Mat>
+struct operator_traits<Mat> {
+  using scalar_type = matrix_scalar_t<Mat>;
+  using domain_type = Vector<scalar_type, mat_rows_v<Mat>>;
+  using codomain_type = domain_type;
+  using matrix_type = Mat;
+};
+
 template <class Operator>
   requires requires {
     typename mat_traits<remove_cvref_t<Operator>>::value_type;
@@ -297,6 +287,7 @@ using operator_matrix_t = typename operator_traits_t<Operator>::matrix_type;
 template <MatrixContainer Mat>
 constexpr auto apply(const Mat& matrix, const operator_domain_t<Mat>& vector)
     -> operator_codomain_t<Mat> {
+  if constexpr (SymmetricMatrixContainer<Mat>) return matrix * vector;
   operator_codomain_t<Mat> result{};
   for (std::size_t row = 0; row < mat_rows_v<Mat>; ++row)
     for (std::size_t col = 0; col < mat_cols_v<Mat>; ++col)
@@ -315,6 +306,7 @@ concept LinearOperator =
       { op.apply(value) } -> std::same_as<operator_codomain_t<Operator>>;
     };
 
+/// A linear operator whose domain and codomain are the same vector space.
 template <class Operator>
 concept EndomorphicOperator =
     LinearOperator<Operator> &&

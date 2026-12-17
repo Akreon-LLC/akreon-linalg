@@ -8,15 +8,14 @@
 #include <cmath>
 #include <string_view>
 #include <cstdio>
-#include <random>
+#include "fuzz_support.hpp"
 
 #include "akreon/linalg/linalg.hpp"
 
 namespace functional_test {
 
-constexpr std::size_t DefaultTrials = 100;
 constexpr std::size_t MaxOrder = 8;
-constexpr unsigned Seed = 42;
+
 constexpr std::size_t MaxDiagnosticsPerShape = 3;
 
 using namespace linalg;
@@ -35,21 +34,6 @@ void print_mat(const Matrix<T, Rows, Cols>& A) {
     for (std::size_t col = 0; col < Cols; ++col) print_scalar(A(row, col));
     std::printf("\n");
   }
-}
-
-template <typename T, std::size_t Rows, std::size_t Cols>
-auto make_A(std::mt19937& rng, std::uniform_real_distribution<T>& dist) {
-  Matrix<T, Rows, Cols> A;
-  for (std::size_t i = 0; i < Rows; ++i)
-    for (std::size_t j = 0; j < Cols; ++j) A(i, j) = dist(rng);
-  return A;
-}
-
-template <typename T, std::size_t N>
-auto make_vec(std::mt19937& rng, std::uniform_real_distribution<T>& dist) {
-  Vector<T, N> b;
-  for (std::size_t i = 0; i < N; ++i) b(i) = dist(rng);
-  return b;
 }
 
 template <typename T, std::size_t Rows, std::size_t Cols>
@@ -256,14 +240,16 @@ std::size_t check_symmetric_factors(T tol, std::size_t trials) {
       const auto x = make_vec<T, N>(rng, dist);
       const auto b = A * x;
       const auto [solved, event] = ldl.solve(b);
-      require(event == NumericalEvent::NONE, "LDL solve status");
+      const auto expected = trial % 3 == 2
+                                ? NumericalEvent::INDEFINITE_FACTORIZATION
+                                : NumericalEvent::NONE;
+      require(event == expected, "LDL solve status");
       require(close_matrix(as_col_matrix(solved), as_col_matrix(x), tol),
               "LDL known solution");
       require(close_matrix(as_col_matrix(A * solved), as_col_matrix(b), tol),
               "LDL solve residual");
       const auto [inverse, inverse_event] = ldl.apply(I);
-      require(inverse_event == NumericalEvent::NONE &&
-                  close_matrix(A * inverse, I, tol),
+      require(inverse_event == expected && close_matrix(A * inverse, I, tol),
               "LDL multiple RHS solve");
     });
     // An exact zero final pivot must be rejected, even with random other

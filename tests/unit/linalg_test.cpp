@@ -425,7 +425,7 @@ TEST_CASE("S^n via QR factorization", "[symmetric_matrices]") {
     constexpr auto I_smat = SymmetricMatrix(I);
     STATIC_REQUIRE(I_smat.type == SymmetricOperatorType::PD);
 
-    constexpr auto I2 = linalg::make_smat<3>(I_smat.svec);
+    constexpr auto I2 = linalg::make_smat<3>(linalg::get_svec(I_smat));
     STATIC_REQUIRE(linalg::all_equal(I, I2));
 
     constexpr Matrix<double, 2, 2> C{Vectord<2>{1.0, 1.0},
@@ -614,7 +614,7 @@ TEST_CASE("LDL^T Factorization") {
     constexpr auto solve_res = ldl.solve(b);
     constexpr auto x = std::get<0>(solve_res);
     constexpr auto event = std::get<1>(solve_res);
-    STATIC_REQUIRE(event == linalg::NumericalEvent::NONE);
+    STATIC_REQUIRE(event == linalg::NumericalEvent::INDEFINITE_FACTORIZATION);
     constexpr auto y = A * x;
     STATIC_REQUIRE(y == b);
   }
@@ -704,7 +704,7 @@ TEST_CASE("LDL^T Factorization") {
     constexpr auto solve_res = ldl.solve(b);
     constexpr auto x = std::get<0>(solve_res);
     constexpr auto event = std::get<1>(solve_res);
-    STATIC_REQUIRE(event == linalg::NumericalEvent::NONE);
+    STATIC_REQUIRE(event == linalg::NumericalEvent::INDEFINITE_FACTORIZATION);
     constexpr auto y = A * x;
     STATIC_REQUIRE(L2<Vectord<4>>()(y - b) < eps);
   }
