@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <iostream>
+#include <limits>
 
 #include "akreon/linalg/linalg.hpp"
 #include "akreon/linalg/operator/matrix_pencil.hpp"
@@ -22,6 +24,24 @@ TEST_CASE(
   STATIC_REQUIRE(Field<std::complex<double>>);
   STATIC_REQUIRE(!Field<int>);
   STATIC_REQUIRE(!Field<unsigned>);
+}
+
+TEST_CASE("Square roots retain constexpr support and runtime precision",
+          "[math]") {
+  STATIC_REQUIRE(constexpr_sqrt(9.0, 1.0, 0.0).value() == 3.0);
+  STATIC_REQUIRE(constexpr_sqrt_safe(-1.0, 4.0, 1.0, 0.0) == 2.0);
+  STATIC_REQUIRE(constexpr_abs(constexpr_sqrt(2.0, 1.0, 0.0).value() -
+                               1.4142135623730951) < 1e-15);
+  // Force runtime evaluation even when the optimizer knows the input.
+  volatile double tiny = 1e-24;
+  REQUIRE(constexpr_sqrt(tiny).value() == std::sqrt(tiny));
+  // Newton would accept 42 immediately. Runtime sqrt ignores both parameters.
+  REQUIRE(constexpr_sqrt(tiny, 42.0, 1e6).value() == std::sqrt(tiny));
+  REQUIRE(constexpr_sqrt_safe(-1., double(tiny)) == std::sqrt(tiny));
+  volatile float large = std::numeric_limits<float>::max();
+  REQUIRE(constexpr_sqrt(large).value() == std::sqrt(large));
+  REQUIRE_FALSE(
+      constexpr_sqrt(std::numeric_limits<double>::quiet_NaN()).has_value());
 }
 
 TEST_CASE("Constexpr math evaluates known values and rejects invalid domains",
