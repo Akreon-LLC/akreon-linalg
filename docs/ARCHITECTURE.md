@@ -1,97 +1,143 @@
 # Akreon Linalg Architecture
 
-This guide describes how the numerical layers fit together. For target/storage
-compatibility and future work, see the [support roadmap](ROADMAP.md).
+Akreon Linalg provides fixed-size containers, mathematical spaces, and numerical
+algorithms in C++26 headers. Convex, Control, and Dynamics build on these
+primitives and own their domain policies. See the [roadmap](ROADMAP.md) for
+target and storage support.
 
-## Source organization
+## Header dependencies
 
-Paths below are relative to `include/akreon/linalg/`.
+An arrow points from a header to one it includes directly. The overview groups
+headers by responsibility. Amber highlights symmetric matrices and their
+coordinate space. Blue highlights the reductions behind eigendecomposition.
 
-| Path | Responsibility |
+![Direct includes between Linalg header groups](images/architecture.svg)
+
+[Open the full header graph](headers.svg) to trace individual files under
+`include/akreon/linalg/`, including dependencies within groups, `linalg.hpp`,
+and `assert.hpp`. In the full graph and the focused views below, colors identify
+directories — amber for `operator/`, green for `matrix/`, blue for `spectral/`,
+and gray for other headers.
+
+## Storage and type contracts
+
+`Vector<T, N>` and `Matrix<T, M, N>` own fixed-size storage. Traits describe
+the type. The [matrix concepts](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/matrix/matrix_concepts.hpp) constrain which operations can use it.
+
+| Contract | Guarantee |
 | --- | --- |
-| `scalar/`, `constants.hpp` | Scalar contracts and numerical constants |
-| `vector/`, `matrix/` | Fixed-size containers, traits, concepts, and Householder reflectors |
-| `linalg_ops.hpp`, `linalg_util.hpp` | Arithmetic, products, slices, blocks, and structural conversions |
-| `space/` | Mathematical spaces and element-to-coordinate mappings |
-| `affine/` | Affine maps, traits, and transformations |
-| `norms/` | Vector and matrix norm contracts and implementations |
-| `operator/` | Operator contracts, structured matrices, factorization, and inverse utilities |
-| `spectral/` | QR, SVD, eigen decomposition, and matrix exponential |
-| `numerical_config.hpp`, `assert.hpp` | Factorization settings, numerical events, and assertions |
+| `MatrixContainer` | `mat_traits` supplies a field scalar and compile-time dimensions. Indexing requires a separate check. |
+| `SquareMatrix` | Row and column counts agree. Invertibility depends on the entries. |
+| `WritableMatrix` | Mutable indexing returns a scalar reference. Two positions may still share storage. |
+| `SymmetricMatrixContainer` | A square container declares a symmetric layout through its traits. |
 
-## Representation and mathematical meaning
+## Spaces, coordinates, and operators
 
-`linalg::Vector` and `linalg::Matrix` own fixed-size storage; dimensions and
-scalar types are encoded in their types. Arithmetic and structural operations
-are implemented outside the containers so storage does not imply symmetry,
-definiteness, or membership in a particular mathematical space.
+A `Matrix<double, 3, 2>` maps a two-component vector to a three-component
+vector. As an element of [`MatrixSpace<double, 3, 2>`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/space/matrix_space.hpp), the same matrix has
+six coordinates in row-major order.
 
-Traits and concepts express separate contracts:
+`space_traits` defines the element, scalar, coordinate type, and dimension.
+[`coordinate_map`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/space/coordinate_map.hpp) converts between elements and coordinates. The space
+descriptors below share this interface.
 
-- Container traits describe element types and dimensions.
-- Space traits describe mathematical elements and their finite coordinates.
-- Coordinate maps convert between those representations. Symmetric matrix
-  coordinates use scaled off-diagonal entries to preserve inner products.
-- Operator traits describe domains, codomains, and matrix representations.
-- Inner products and norms describe pairings and magnitudes over those types.
+![Space descriptors depend on coordinate maps and space traits](images/spaces.svg)
 
-An affine map combines a linear action and an offset. Factorizations represent
-numerical algorithms and their results; they do not automatically become spaces.
-Symmetric matrix spaces and numerical definiteness checks live here;
-cone membership and optimization domains belong to akreon-convex.
+[`operator_traits`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/operator/operator_traits.hpp) identifies the domain, codomain, scalar, and matrix type
+of a linear action. An [affine map](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/affine/affine_map.hpp) adds a translation in the codomain.
+For f(x) = Ux + c and g(x) = Vx + d, `f.compose(g)` applies g first, giving
+linear part UV and translation Ud + c.
 
-## Numerical flow
+### Symmetric storage and coordinates
 
-A caller selects a container or structured representation, checks its required
-contracts, and passes it to a numerical algorithm. QR and LDL can retain factors
-for subsequent solves. SVD and eigen decomposition expose decomposition results;
-matrix exponential uses the eigenvector/generalized-eigenvector basis. Individual
-headers document these algorithms, their assumptions, and result semantics.
+A real symmetric N × N matrix has N(N + 1)/2 independent entries. Packed
+storage and symmetric coordinates use the same number of values for different
+purposes.
 
-APIs favor constexpr evaluation and dimensions known at compile time. Numerical
-success still depends on the input and algorithm: callers must inspect convergence
-indicators or numerical events where returned. Compiler constexpr budgets and
-factorization settings are distinct controls.
+| Representation | Values | Squared norm |
+| --- | --- | --- |
+| Dense matrix | `[[4, 2], [2, 3]]` | 33 (Frobenius) |
+| Packed lower triangle | `[4, 2, 3]` | 29 (raw vector) |
+| Symmetric coordinates | `[4, 2√2, 3]` | 33 (coordinate vector) |
 
-## Structured matrix verification
+[`PackedSymmetricMatrix`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/matrix/packed_symmetric_matrix.hpp) stores each coefficient once. A matrix inner product
+counts each off-diagonal twice, so [`get_svec` and `make_smat`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/linalg_util.hpp) apply and
+undo a √2 scale to preserve that inner product in coordinates.
 
-CTest runs `structured_test` without timings. Its latest output is in
-`Testing/Temporary/LastTest.log` under the build directory. To keep a
-timestamped report with timings, run from the repository root
+Use `make_smat` for dense reconstruction. Converting back through
+[`SymmetricMatrixSpace<T, N>`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/space/symmetric_matrix_space.hpp) also constructs a [wrapper](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/operator/symmetric_matrix.hpp) that checks
+symmetry and classifies definiteness when eigendecomposition converges.
+
+## Structured storage and factorizations
+
+The orange arrows trace LDL and Cholesky includes. LDL directly includes
+the arrowhead, banded, and block-diagonal layouts. Arrowhead and block-diagonal
+matrices both store packed symmetric blocks. Cholesky reaches shared layout
+contracts through `symmetric_operator.hpp`.
+
+![LDL and Cholesky dependencies on structured matrix headers](images/factorizations.svg)
+
+| Method | Input | Result and checks |
+| --- | --- | --- |
+| [Cholesky](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/operator/cholesky.hpp) | Real symmetric positive-definite | `G()` returns the lower factor in A = GGᵀ. |
+| [LDL](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/operator/ldl.hpp) | Real symmetric | Check `is_valid()` before `solve()`. A zero pivot can stop elimination even for an invertible matrix. |
+| [QR](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/spectral/qr.hpp) | At least as many rows as columns | Packed reflectors reconstruct Q. Least-squares solves require a nonzero diagonal in R. |
+
+LDL uses a fixed order without numerical pivoting. For arrowhead matrices it
+eliminates local blocks first, so P A Pᵀ = L D Lᵀ. The solve accepts and returns
+vectors in the original order.
+
+Reuse QR or LDL factors across right-hand sides. Inspect the returned
+`NumericalEvent` before using a solution. Even when `is_fatal_event` is false,
+LDL can report `INDEFINITE_FACTORIZATION` and QR can report
+`NEAR_SINGULAR_TRIANGULAR_SOLVE` after flooring a small pivot.
+
+## Spectral methods
+
+[`EigenDecomposition`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/spectral/eig_decomp.hpp) uses [Hessenberg reduction](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/operator/hessenberg.hpp) and shifted QR. Both use
+[Householder reflectors](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/vector/householder.hpp). SVD, the matrix exponential, and symmetric matrix
+classification all depend on the eigensolver.
+
+![Eigendecomposition connects spectral methods to Hessenberg, QR, and Householder](images/spectral.svg)
+
+1. **Scale and reduce.** Normalize by the largest entry magnitude when nonzero.
+   For orders above two, apply reflectors on both sides to eliminate entries
+   below the first subdiagonal while preserving the normalized spectrum.
+2. **Iterate.** A single-shift step factors H − μI = QR and forms RQ + μI.
+   Small subdiagonal entries split the problem into smaller blocks.
+3. **Recover eigenpairs.** Accumulated basis changes map vectors back to the
+   input coordinates. The solver restores the eigenvalue scale. Check
+   `converged` before reading `lambda` or `V`.
+
+[SVD](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/spectral/svd.hpp) obtains its right singular basis from AᴴA and propagates the eigensolver's
+convergence flag. The [matrix exponential](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/spectral/matrix_exp.hpp) uses eigenvectors and generalized
+eigenvectors. It returns a zero matrix if eigendecomposition fails to converge.
+
+## Numerical policy and extensions
+
+[`config::FactorConfig`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/numerical_config.hpp) sets the iteration budget, tolerance, and numerical
+floor. Algorithm defaults vary. Eigendecomposition allows 256 iterations with
+a tolerance of 8ε, while a default-constructed `FactorConfig` uses 64 steps
+and 1e−8. Compiler constexpr limits govern evaluation during translation.
+
+- **New layout.** Define stored entries, shared positions, and implicit zeros.
+  Register dimensions, scalar, and layout in `mat_traits`. Check dense expansion
+  and mirrored writes against the [layout contracts](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/matrix/structured_matrix.hpp).
+- **New coordinates.** Test round trips and preservation of inner products.
+- **New solver.** Document input constraints, pivot assumptions, and failure
+  events. Check residuals in original coordinates against a dense reference.
+  See [structured matrix verification](TESTING.md).
+
+## Refresh the diagrams offline
+
+Run from the repository root with Python 3, C++26-capable Clang, and Graphviz.
 
 ```sh
-cmake --preset host-functional-only -B out/build/structured-release -DCMAKE_BUILD_TYPE=Release
-cmake --build out/build/structured-release --target structured_report
+python3 docs/architecture.py
+git diff -- docs/headers.svg docs/images/
 ```
 
-Each successful run writes a separate local file under
-`out/build/structured-release/reports/`. The report records compiler, build
-configuration, seed, trial count, tolerances, maximum residuals and object
-sizes. Pairs list dense first and structured second. Timings use the first
-fixture and report the median of 31 batches of 64 calls. They depend on the
-machine and build flags and do not determine pass or fail.
-
-[Structured tests](../tests/functional/structured_test.cpp) cover nine layouts
-for both float and double. Trials alternate positive definite and indefinite
-inputs. Scaling the whole matrix by ¼, 1 or 4 changes magnitude. Scaling
-the first row and column by 1/16 in half of each 12-trial cycle changes
-conditioning while preserving inertia.
-
-- Entry comparisons allow `tol × (1 + |reference|)`, with `tol` of 1e−4
-  for float and 1e−9 for double. Determinants are compared by ratio to one.
-- Each row of every solve and multi-column apply must satisfy
-  `|Ax − b| ≤ 8 N ε (|A| |x| + |b|)` componentwise. The scale includes
-  the magnitudes of the individual products so cancellation does not force
-  an artificially small bound. A zero scale requires zero error.
-  The test accumulates in double and uses the input scalar’s machine epsilon.
-
-## Dependency boundary
-
-Akreon Convex, Control, and Dynamics consume this library. Linalg does not depend
-on them. Generic numerical kernels belong here; optimization modeling, controller
-synthesis, and simulation policies belong in their respective libraries.
-
-## API reference
-
-Use Doxygen's namespace, class, and file indexes for signatures, numerical
-assumptions, and algorithm flow documented in the headers.
+Clang traces direct includes for each `.hpp` file. Graphviz renders all views.
+Unclassified headers stop generation. Update `GROUPS` for new top-level headers
+or directories and `FOCUS` for the detailed views. Review the SVG changes with
+the headers, since local fonts and Graphviz versions can affect layout.
