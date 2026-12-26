@@ -38,6 +38,9 @@ Owns generic linear algebra and numerical primitives. No Akreon dependencies.
 
 ## Style guide
 
+Use uppercase names for matrix operands and results (e.g. `A`, `B`, `X`) and
+lowercase names for vectors and scalars.
+
 Please abide by the checked-in
 [clang-format](https://clang.llvm.org/docs/ClangFormatStyleOptions.html)
 configuration in this repo.
@@ -70,6 +73,15 @@ Before making a change, check:
 ## Testing
 
 Changes should include relevant automated coverage in this repo via `ctest`.
+
+- Prefer `STATIC_REQUIRE` for constexpr unit tests. Use runtime assertions when
+  the behavior requires runtime evaluation.
+- Keep unit tests small and easy to read. Give each case one behavior and
+  name the expected outcome. Keep inputs and assertions easy to connect.
+  Move reusable setup and test doubles into test support.
+- Use functional and system tests for interactions across components, fuzz
+  tests for broad input coverage, and benchmarks for representative workloads
+  and performance comparisons.
 
 ## Report
 

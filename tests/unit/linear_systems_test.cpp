@@ -4,50 +4,106 @@
  */
 
 #include <algorithm>
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <iostream>
 #include <limits>
 
 #include "akreon/linalg/linalg.hpp"
+#include <akreon/linalg/linear_systems_support.hpp>
 #include <akreon/linalg/test_helpers.hpp>
 
 using namespace linalg;
 using namespace unit_test;
 
+TEST_CASE(
+    "Shifted QR accepts a wrapper convertible to and from dense storage") {
+  constexpr auto Mat = mat_traits<Matrixd<2, 2>>{};
+  constexpr WrappedMatrix A{Mat(2., 1., 1., 2.)};
+  STATIC_REQUIRE(EigenDecomposition(A).converged);
+}
+
+TEST_CASE("LDL apply accepts multiple RHS columns with scalar proxies") {
+  constexpr auto result = LDL(make_identity<float, 2>()).apply(ProxyRhs{});
+  STATIC_REQUIRE(std::get<1>(result) == NumericalEvent::NONE);
+  constexpr auto X = std::get<0>(result);
+  STATIC_REQUIRE(X(0, 0) == 1 && X(0, 1) == 2);
+  STATIC_REQUIRE(X(1, 0) == 3 && X(1, 1) == 4);
+}
+
+TEST_CASE("Cholesky recovers the lower triangular factor of a dense product") {
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  constexpr auto G = Mat(2.0, 0.0, 0.0, 1.0, 2.0, 0.0, -1.0, 1.0, 2.0);
+  constexpr auto chol = Cholesky(G * transpose(G));
+
+  STATIC_REQUIRE(chol.is_pd());
+  STATIC_REQUIRE(all_equal(chol.G(), G));
+}
+
+TEST_CASE("LDL reconstructs a dense positive definite matrix") {
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  constexpr auto A = Mat(4.0, 2.0, -2.0, 2.0, 5.0, 1.0, -2.0, 1.0, 6.0);
+  constexpr auto ldl = LDL(A);
+
+  STATIC_REQUIRE(ldl.is_pd());
+  STATIC_REQUIRE(all_equal(ldl.L() * ldl.D() * transpose(ldl.L()), A));
+}
+
+TEMPLATE_TEST_CASE_SIG(
+    "Dense factors update the final pivot from the first column",
+    "[Cholesky][LDL]", ((std::size_t N), N), 9, 17) {
+  constexpr auto A = first_and_last_coupled_matrix<N>();
+  // Eliminating the first column reduces the last diagonal from 2 to 1.
+  constexpr auto chol = Cholesky(A);
+  STATIC_REQUIRE(chol.is_pd());
+  STATIC_REQUIRE(all_equal(chol.G(), expected_coupled_cholesky_factor<N>()));
+
+  constexpr auto ldl = LDL(A);
+  STATIC_REQUIRE(ldl.is_pd());
+  STATIC_REQUIRE(ldl.D()(N - 1, N - 1) == 1);
+  STATIC_REQUIRE(ldl.det() == 1);
+}
+
+TEST_CASE("LDL rejects a zero final pivot after two positive pivots") {
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  constexpr auto A = Mat(1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0);
+
+  STATIC_REQUIRE_FALSE(LDL(A).is_valid());
+}
+
 TEST_CASE("Matrix exponential solves constant linear ODEs", "[dot(x) = Ax]") {
   SECTION("Zero matrix -> Identity") {
     constexpr auto Z = Matrix<double, 2, 2>{};
-    constexpr auto res = matrix_exp(Z);
+    constexpr auto E = matrix_exp(Z);
     constexpr auto I = make_identity<std::complex<double>, 2>();
-    STATIC_REQUIRE(all_equal(res, I));
+    STATIC_REQUIRE(all_equal(E, I));
   }
 
   SECTION("Identity matrix -> e * I") {
     constexpr auto I = make_identity<std::complex<double>, 2>();
-    constexpr auto res = matrix_exp(I);
-    constexpr auto expected = constexpr_exp(1.0) * I;
-    STATIC_REQUIRE(all_equal(res, expected));
+    constexpr auto E = matrix_exp(I);
+    constexpr auto Expected = constexpr_exp(1.0) * I;
+    STATIC_REQUIRE(all_equal(E, Expected));
   }
 
   SECTION("Matrix exponential of Jordan block") {
-    constexpr auto A =
-        Matrix<double, 2, 2>{Vectord<2>{2.0, 1.0}, Vectord<2>{0.0, 2.0}};
+    constexpr auto Mat = mat_traits<Matrixd<2, 2>>{};
+    constexpr auto A = Mat(2.0, 1.0, 0.0, 2.0);
     constexpr double e2 = constexpr_exp(2.0);
-    constexpr auto expected = Matrix<std::complex<double>, 2, 2>{
-        Vectorcd<2>{e2, e2}, Vectorcd<2>{0.0, e2}};
-    constexpr auto res = matrix_exp(A);
-    STATIC_REQUIRE(all_equal(res, expected));
+    constexpr auto ComplexMat = mat_traits<Matrixcd<2, 2>>{};
+    constexpr auto Expected = ComplexMat(e2, e2, 0.0, e2);
+    constexpr auto E = matrix_exp(A);
+    STATIC_REQUIRE(all_equal(E, Expected));
   }
 
   SECTION("Three-element Jordan chain retains the quadratic term") {
-    constexpr auto A =
-        Matrixd<3, 3>{Vectord<3>{0.0, 0.5, 0.0}, Vectord<3>{0.0, 0.0, -0.75},
-                      Vectord<3>{0.0, 0.0, 0.0}};
-    constexpr auto expected = Matrixcd<3, 3>{Vectorcd<3>{1.0, 0.5, -0.1875},
-                                             Vectorcd<3>{0.0, 1.0, -0.75},
-                                             Vectorcd<3>{0.0, 0.0, 1.0}};
-    constexpr auto result = matrix_exp(A);
-    STATIC_REQUIRE(all_equal(result, expected, 1e-8));
+    constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+    constexpr auto A = Mat(0.0, 0.5, 0.0, 0.0, 0.0, -0.75, 0.0, 0.0, 0.0);
+    constexpr auto ComplexMat = mat_traits<Matrixcd<3, 3>>{};
+    constexpr auto Expected =
+        ComplexMat(1.0, 0.5, -0.1875, 0.0, 1.0, -0.75, 0.0, 0.0, 1.0);
+    constexpr auto E = matrix_exp(A);
+    STATIC_REQUIRE(all_equal(E, Expected, 1e-8));
   }
 }
 
@@ -63,10 +119,8 @@ TEST_CASE("Matrix-vector multiplication computes row inner products",
 
 TEST_CASE("QR reconstructs real and complex matrices", "[A = QR]") {
   SECTION("Real A") {
-    constexpr auto x1 = Vectord<3>{1.0, 1.0, 0.0};
-    constexpr auto x2 = Vectord<3>{1.0, 0.0, 1.0};
-    constexpr auto x3 = Vectord<3>{0.0, 1.0, 1.0};
-    constexpr auto A = Matrix<double, 3, 3>{x1, x2, x3};
+    constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+    constexpr auto A = Mat(1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0);
     constexpr auto qr = QR(A);
     constexpr auto Q = qr.Q();
     constexpr auto R = qr.R();
@@ -82,10 +136,8 @@ TEST_CASE("QR reconstructs real and complex matrices", "[A = QR]") {
   }
 
   SECTION("Real A m > n") {
-    constexpr auto x1 = Vectord<2>{1.0, 1.0};
-    constexpr auto x2 = Vectord<2>{1.0, 0.0};
-    constexpr auto x3 = Vectord<2>{1.0, 0.0};
-    constexpr auto A = Matrixd<3, 2>{x1, x2, x3};
+    constexpr auto Mat = mat_traits<Matrixd<3, 2>>{};
+    constexpr auto A = Mat(1.0, 1.0, 1.0, 0.0, 1.0, 0.0);
     constexpr auto qr = QR(A);
     constexpr auto Q = qr.Q();
     constexpr auto R = qr.R();
@@ -103,9 +155,8 @@ TEST_CASE("QR reconstructs real and complex matrices", "[A = QR]") {
   }
 
   SECTION("Real A m < n") {
-    constexpr auto x1 = Vectord<3>{1.0, 1.0, 0.0};
-    constexpr auto x2 = Vectord<3>{0.0, 1.0, 1.0};
-    constexpr auto A = Matrixd<2, 3>{x1, x2};
+    constexpr auto Mat = mat_traits<Matrixd<2, 3>>{};
+    constexpr auto A = Mat(1.0, 1.0, 0.0, 0.0, 1.0, 1.0);
     constexpr auto qr = QR(transpose(A));
     constexpr auto Q = transpose(qr.Q());
     constexpr auto L = transpose(qr.R());
@@ -122,9 +173,8 @@ TEST_CASE("QR reconstructs real and complex matrices", "[A = QR]") {
     constexpr auto a = std::complex<double>(2.0, 0.0);
     constexpr auto b = std::complex<double>(3.0, 1.0);
     constexpr auto c = std::complex<double>(4.0, 0.0);
-    constexpr auto x1 = Vectorcd<2>{a, b};
-    constexpr auto x2 = Vectorcd<2>{std::conj(b), c};
-    constexpr auto A = Matrixcd<2, 2>{x1, x2};
+    constexpr auto Mat = mat_traits<Matrixcd<2, 2>>{};
+    constexpr auto A = Mat(a, b, std::conj(b), c);
     constexpr auto qr = QR(A);
     constexpr auto Q = qr.Q();
     constexpr auto R = qr.R();
@@ -143,10 +193,8 @@ TEST_CASE("QR reconstructs real and complex matrices", "[A = QR]") {
 TEST_CASE("Least-squares solve recovers real and complex solutions",
           "[R x = Q^T b]") {
   SECTION("Real A") {
-    constexpr auto x1 = Vectord<2>{1.0, 1.0};
-    constexpr auto x2 = Vectord<2>{1.0, 2.0};
-    constexpr auto x3 = Vectord<2>{1.0, 3.0};
-    constexpr auto A = Matrixd<3, 2>{x1, x2, x3};
+    constexpr auto Mat = mat_traits<Matrixd<3, 2>>{};
+    constexpr auto A = Mat(1.0, 1.0, 1.0, 2.0, 1.0, 3.0);
     constexpr auto qr = QR(A);
     constexpr auto Q = qr.Q();
     constexpr auto R = qr.R();
@@ -178,10 +226,8 @@ TEST_CASE("Least-squares solve recovers real and complex solutions",
     constexpr auto a = std::complex<double>(1.0, 1e-8);
     constexpr auto b = std::complex<double>(2.0, 0.0);
     constexpr auto c = std::complex<double>(3.0, 0.0);
-    constexpr auto x1 = Vectorcd<2>{a, a};
-    constexpr auto x2 = Vectorcd<2>{a, b};
-    constexpr auto x3 = Vectorcd<2>{a, c};
-    constexpr auto A = Matrixcd<3, 2>{x1, x2, x3};
+    constexpr auto Mat = mat_traits<Matrixcd<3, 2>>{};
+    constexpr auto A = Mat(a, a, a, b, a, c);
     constexpr auto qr = QR(A);
     constexpr auto Q = qr.Q();
     constexpr auto R = qr.R();
@@ -206,8 +252,8 @@ TEST_CASE("Least-squares solve recovers real and complex solutions",
   }
 
   SECTION("1x1 case") {
-    constexpr auto X = Vector<double, 1>{0.0};
-    constexpr auto A = Matrix<double, 1, 1>{X};
+    constexpr auto Mat = mat_traits<Matrixd<1, 1>>{};
+    constexpr auto A = Mat(0.0);
     constexpr auto qr = QR(A);
     constexpr auto Q = qr.Q();
     constexpr auto R = qr.R();
@@ -238,9 +284,8 @@ TEST_CASE(
   }
 
   SECTION("Symmetric A") {
-    constexpr auto x1 = Vectord<2>{2.0, 1.0};
-    constexpr auto x2 = Vectord<2>{1.0, 2.0};
-    constexpr auto A = Matrixd<2, 2>{x1, x2};
+    constexpr auto Mat = mat_traits<Matrixd<2, 2>>{};
+    constexpr auto A = Mat(2.0, 1.0, 1.0, 2.0);
     constexpr auto result = EigenDecomposition(A);
     constexpr auto expected =
         make_diag(Vectorcd<2>{std::complex(3.0, 0.0), std::complex(1.0, 0.0)});
@@ -263,18 +308,16 @@ TEST_CASE(
   }
 
   SECTION("Real A") {
-    constexpr auto x1 = Vectord<3>{1.0, 2.0, 3.0};
-    constexpr auto x2 = Vectord<3>{4.0, 5.0, 6.0};
-    constexpr auto x3 = Vectord<3>{7.0, 8.0, 9.0};
-    constexpr auto A = Matrixd<3, 3>{x1, x2, x3};
+    constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+    constexpr auto A = Mat(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0);
     constexpr auto result = EigenDecomposition(A);
     STATIC_REQUIRE(result.converged);
 
-    constexpr auto expected = make_diag(
+    constexpr auto Expected = make_diag(
         Vectorcd<3>{std::complex(16.116843969807043),
                     std::complex(-1.116843969807043), std::complex(0.0)});
     constexpr auto lambdas = result.lambda;
-    STATIC_REQUIRE(all_equal(make_diag(lambdas), expected));
+    STATIC_REQUIRE(all_equal(make_diag(lambdas), Expected));
 
     constexpr auto rho = result.spectral_radius();
     STATIC_REQUIRE(rho == lambdas(0));
@@ -284,9 +327,8 @@ TEST_CASE(
     constexpr auto a = std::complex<double>(2.0, 0.0);
     constexpr auto b = std::complex<double>(3.0, 1.0);
     constexpr auto c = std::complex<double>(4.0, 0.0);
-    constexpr auto x1 = Vectorcd<2>{a, b};
-    constexpr auto x2 = Vectorcd<2>{std::conj(b), c};
-    constexpr auto A = Matrixcd<2, 2>{x1, x2};
+    constexpr auto Mat = mat_traits<Matrixcd<2, 2>>{};
+    constexpr auto A = Mat(a, b, std::conj(b), c);
 
     constexpr auto res = EigenDecomposition(A);
     constexpr auto lambdas = res.lambda;
@@ -294,9 +336,9 @@ TEST_CASE(
 
     constexpr auto d = std::complex<double>(3 + constexpr_sqrt_safe(11.0));
     constexpr auto e = std::complex<double>(3 - constexpr_sqrt_safe(11.0));
-    constexpr auto expected = make_diag(Vectorcd<2>{d, e});
-    constexpr auto result = make_diag(lambdas);
-    STATIC_REQUIRE(all_equal(result, expected));
+    constexpr auto Expected = make_diag(Vectorcd<2>{d, e});
+    constexpr auto D = make_diag(lambdas);
+    STATIC_REQUIRE(all_equal(D, Expected));
 
     constexpr auto V = res.V;
     constexpr auto V1 = as_col_vector(V.row(0));
@@ -311,7 +353,7 @@ TEST_CASE(
     constexpr auto VTAV = conjugate_transpose(V) * (as_complex_matrix(A) * V);
     STATIC_REQUIRE(all_equal(make_diag(lambdas), VTAV));
 
-    constexpr auto VLVT = V * (result * conjugate_transpose(V));
+    constexpr auto VLVT = V * (D * conjugate_transpose(V));
     STATIC_REQUIRE(all_equal(A, VLVT));
 
     constexpr auto rho = res.spectral_radius();
@@ -322,10 +364,8 @@ TEST_CASE(
 TEST_CASE("SVD reconstructs matrices and reports singular values",
           "[A = U Sigma VT]") {
   SECTION("Known SVD") {
-    constexpr auto x1 = Vectord<2>{1.0, 0.0};
-    constexpr auto x2 = Vectord<2>{0.0, 2.0};
-    constexpr auto x3 = Vectord<2>{0.0, 0.0};
-    constexpr auto A = Matrixd<3, 2>{x1, x2, x3};
+    constexpr auto Mat = mat_traits<Matrixd<3, 2>>{};
+    constexpr auto A = Mat(1.0, 0.0, 0.0, 2.0, 0.0, 0.0);
     constexpr auto result = SVD(A);
 
     constexpr auto U = result.U;
@@ -383,13 +423,12 @@ TEST_CASE("SVD reconstructs matrices and reports singular values",
     constexpr auto a = std::complex<double>(2.0, 0.0);
     constexpr auto b = std::complex<double>(3.0, 1.0);
     constexpr auto c = std::complex<double>(4.0, 0.0);
-    constexpr auto x1 = Vectorcd<2>{a, b};
-    constexpr auto x2 = Vectorcd<2>{std::conj(b), c};
-    constexpr auto A = Matrixcd<2, 2>{x1, x2};
+    constexpr auto Mat = mat_traits<Matrixcd<2, 2>>{};
+    constexpr auto A = Mat(a, b, std::conj(b), c);
 
     constexpr auto d = double(3 + constexpr_sqrt_safe(11.0));
     constexpr auto e = constexpr_abs(double(3 - constexpr_sqrt_safe(11.0)));
-    constexpr auto expected = make_diag(Vectord<2>{d, e});
+    constexpr auto Expected = make_diag(Vectord<2>{d, e});
 
     constexpr auto result = SVD(A);
     constexpr auto U = result.U;
@@ -401,7 +440,7 @@ TEST_CASE("SVD reconstructs matrices and reports singular values",
 
     // (dakre) since A is hermitian its singular values are equivalent to the
     // abs value of the eigenvalues of A
-    STATIC_REQUIRE(all_equal(S, expected));
+    STATIC_REQUIRE(all_equal(S, Expected));
 
     constexpr auto I = make_identity<std::complex<double>, 2>();
 
@@ -419,9 +458,8 @@ TEST_CASE("SVD reconstructs matrices and reports singular values",
 TEST_CASE(
     "Eigenvectors use their computed eigenvalues during back substitution",
     "[eigen][regression]") {
-  constexpr auto A =
-      Matrixd<3, 3>{Vectord<3>{2.0, 1.0, -1.0}, Vectord<3>{0.0, 3.0, 2.0},
-                    Vectord<3>{0.0, 0.0, 5.0}};
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  constexpr auto A = Mat(2.0, 1.0, -1.0, 0.0, 3.0, 2.0, 0.0, 0.0, 5.0);
   constexpr auto result = EigenDecomposition(A);
   STATIC_REQUIRE(result.converged);
   STATIC_REQUIRE(all_equal(as_complex_matrix(A) * result.V,
@@ -432,9 +470,8 @@ TEST_CASE("Eigen QR deflates subdiagonals before reporting convergence",
           "[eigen][regression]") {
   // This matrix is already Hessenberg, but its nonzero subdiagonals mean
   // Hessenberg reduction alone cannot establish spectral convergence.
-  constexpr auto A =
-      Matrixd<3, 3>{Vectord<3>{2.0, 1.0, 0.0}, Vectord<3>{1.0, 2.0, 1.0},
-                    Vectord<3>{0.0, 1.0, 2.0}};
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  constexpr auto A = Mat(2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0);
   constexpr auto result = EigenDecomposition(A);
   STATIC_REQUIRE(result.converged);
   STATIC_REQUIRE(all_equal(as_complex_matrix(A) * result.V,
@@ -460,9 +497,8 @@ TEST_CASE("Eigen QR deflates subdiagonals before reporting convergence",
 
 TEST_CASE("Real Schur conjugate blocks preserve eigenpair residuals",
           "[eigen][regression]") {
-  constexpr auto A =
-      Matrixd<3, 3>{Vectord<3>{0.0, -2.0, 1.0}, Vectord<3>{2.0, 0.0, 3.0},
-                    Vectord<3>{0.0, 0.0, 4.0}};
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  constexpr auto A = Mat(0.0, -2.0, 1.0, 2.0, 0.0, 3.0, 0.0, 0.0, 4.0);
   constexpr auto result = EigenDecomposition(A);
   STATIC_REQUIRE(result.converged);
   STATIC_REQUIRE(all_equal(as_complex_matrix(A) * result.V,
@@ -473,7 +509,8 @@ TEST_CASE("Real Schur conjugate blocks preserve eigenpair residuals",
 
 TEST_CASE("Scalar eigen decomposition needs no Hessenberg reduction",
           "[eigen][regression]") {
-  constexpr auto A = Matrixd<1, 1>{Vectord<1>{-3.0}};
+  constexpr auto Mat = mat_traits<Matrixd<1, 1>>{};
+  constexpr auto A = Mat(-3.0);
   constexpr auto result = EigenDecomposition(A);
   STATIC_REQUIRE(result.converged);
   STATIC_REQUIRE(result.lambda(0) == std::complex<double>(-3.0));
@@ -482,13 +519,11 @@ TEST_CASE("Scalar eigen decomposition needs no Hessenberg reduction",
 
 TEST_CASE("QR preserves complex reflector phases in its packed representation",
           "[qr][regression]") {
+  constexpr auto Mat = mat_traits<Matrixcd<3, 2>>{};
   constexpr auto A =
-      Matrixcd<3, 2>{Vectorcd<2>{std::complex<double>(1.0, 2.0),
-                                 std::complex<double>(3.0, -1.0)},
-                     Vectorcd<2>{std::complex<double>(-2.0, 1.0),
-                                 std::complex<double>(0.0, 4.0)},
-                     Vectorcd<2>{std::complex<double>(2.0, -3.0),
-                                 std::complex<double>(1.0, 1.0)}};
+      Mat(std::complex<double>(1.0, 2.0), std::complex<double>(3.0, -1.0),
+          std::complex<double>(-2.0, 1.0), std::complex<double>(0.0, 4.0),
+          std::complex<double>(2.0, -3.0), std::complex<double>(1.0, 1.0));
   constexpr auto result = QR(A);
   STATIC_REQUIRE(all_equal(result.Q() * result.R(), A));
   STATIC_REQUIRE(all_equal(conjugate_transpose(result.Q()) * result.Q(),
@@ -497,11 +532,10 @@ TEST_CASE("QR preserves complex reflector phases in its packed representation",
 
 TEST_CASE("Complex triangular eigenvectors retain independent complex roots",
           "[eigen][regression]") {
+  constexpr auto Mat = mat_traits<Matrixcd<2, 2>>{};
   constexpr auto A =
-      Matrixcd<2, 2>{Vectorcd<2>{std::complex<double>(1.0, -2.0),
-                                 std::complex<double>(3.0, 1.0)},
-                     Vectorcd<2>{std::complex<double>(0.0, 0.0),
-                                 std::complex<double>(4.0, 3.0)}};
+      Mat(std::complex<double>(1.0, -2.0), std::complex<double>(3.0, 1.0),
+          std::complex<double>(0.0, 0.0), std::complex<double>(4.0, 3.0));
   constexpr auto result = EigenDecomposition(A);
   STATIC_REQUIRE(result.converged);
   STATIC_REQUIRE(all_equal(A * result.V, result.V * make_diag(result.lambda)));
@@ -509,9 +543,8 @@ TEST_CASE("Complex triangular eigenvectors retain independent complex roots",
 
 TEST_CASE("Eigen deflation tolerance scales with the input matrix",
           "[eigen][regression]") {
-  const auto A =
-      Matrixd<3, 3>{Vectord<3>{2.0, 1.0, 0.0}, Vectord<3>{1.0, 2.0, 1.0},
-                    Vectord<3>{0.0, 1.0, 2.0}};
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  const auto A = Mat(2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0);
   for (const double scale : {1e-6, 1.0, 1e6}) {
     CAPTURE(scale);
     const auto result = EigenDecomposition(scale * A);
@@ -528,17 +561,17 @@ TEST_CASE(
   constexpr auto invalid =
       EigenDecomposition(A, config::FactorConfig<double>{.tol = -1.0});
   STATIC_REQUIRE(!invalid.converged);
-  auto nonfinite = A;
-  nonfinite(0, 0) = std::numeric_limits<double>::infinity();
-  REQUIRE(!EigenDecomposition(nonfinite).converged);
+  auto Nonfinite = A;
+  Nonfinite(0, 0) = std::numeric_limits<double>::infinity();
+  REQUIRE(!EigenDecomposition(Nonfinite).converged);
 }
 
 TEST_CASE("Float SVD retains a small nonzero singular direction",
           "[svd][regression]") {
   // Forming A^T A can round its smallest eigenvalue to zero or below, even
   // though A has full rank. Recovering sigma from A*v preserves this direction.
-  constexpr auto A = Matrix<float, 2, 2>{Vector<float, 2>{1.0f, 1.0f},
-                                         Vector<float, 2>{1.0f, 1.0001f}};
+  constexpr auto Mat = mat_traits<Matrixf<2, 2>>{};
+  constexpr auto A = Mat(1.0f, 1.0f, 1.0f, 1.0001f);
   constexpr auto result = SVD(A);
   STATIC_REQUIRE(result.converged);
   STATIC_REQUIRE(result.S(1, 1) > 0.0f);
@@ -550,9 +583,8 @@ TEST_CASE("Float SVD retains a small nonzero singular direction",
 TEST_CASE(
     "Eigen shifts resolve a small coupled block beside a large eigenvalue",
     "[eigen][regression]") {
-  constexpr auto A =
-      Matrixd<3, 3>{Vectord<3>{2e-5, 1e-5, 0.0}, Vectord<3>{1e-5, 2e-5, 0.0},
-                    Vectord<3>{0.0, 0.0, 4.0}};
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  constexpr auto A = Mat(2e-5, 1e-5, 0.0, 1e-5, 2e-5, 0.0, 0.0, 0.0, 4.0);
   constexpr auto result = EigenDecomposition(A);
   STATIC_REQUIRE(result.converged);
   STATIC_REQUIRE(all_equal(as_complex_matrix(A) * result.V,
@@ -563,18 +595,18 @@ TEST_CASE(
 
 TEST_CASE("Complex QR shifts resolve a conjugate spectrum off the real axis",
           "[eigen][regression]") {
-  constexpr auto A = Matrixcd<2, 2>{
-      Vectorcd<2>{std::complex<double>(0.0), std::complex<double>(-1.0)},
-      Vectorcd<2>{std::complex<double>(1.0), std::complex<double>(0.0)}};
+  constexpr auto Mat = mat_traits<Matrixcd<2, 2>>{};
+  constexpr auto A = Mat(std::complex<double>(0.0), std::complex<double>(-1.0),
+                         std::complex<double>(1.0), std::complex<double>(0.0));
   constexpr auto result = EigenDecomposition(A);
   STATIC_REQUIRE(result.converged);
   STATIC_REQUIRE(all_equal(A * result.V, result.V * make_diag(result.lambda)));
 }
 
 TEST_CASE("Complex QR preserves a small leading phase", "[qr][regression]") {
-  constexpr auto A =
-      Matrixcd<2, 2>{Vectorcd<2>{0.003965974050843096, -0.9999921354939889},
-                     Vectorcd<2>{0.9999921354939888, 0.003965974050843096}};
+  constexpr auto Mat = mat_traits<Matrixcd<2, 2>>{};
+  constexpr auto A = Mat(0.003965974050843096, -0.9999921354939889,
+                         0.9999921354939888, 0.003965974050843096);
   constexpr auto qr = QR(A);
   constexpr auto Q = qr.Q();
   STATIC_REQUIRE(all_equal(conjugate_transpose(Q) * Q,
@@ -590,29 +622,29 @@ TEST_CASE("LDL cancels large terms before subtracting from the RHS", "[LDL]") {
   constexpr auto h = 0.75 * std::numeric_limits<double>::max();
   SECTION("Forward substitution") {
     constexpr Vectord<3> b{h, h, h};
-    constexpr auto arrow = [] {
-      ArrowheadMatrix<double, 2> a{};
-      a.ref(1, 1) = a.ref(2, 2) = 4;
-      a.ref(0, 1) = -4;
-      a.ref(0, 2) = 4;
-      a.ref(0, 0) = 12;
-      return a;
+    constexpr auto Arrow = [] {
+      ArrowheadMatrix<double, 2> A{};
+      A.ref(1, 1) = A.ref(2, 2) = 4;
+      A.ref(0, 1) = -4;
+      A.ref(0, 2) = 4;
+      A.ref(0, 0) = 12;
+      return A;
     }();
     // The last elimination row is h - (-h + h). Adding h to h first overflows.
-    constexpr auto result = LDL(arrow).solve(b);
+    constexpr auto result = LDL(Arrow).solve(b);
     STATIC_REQUIRE(std::get<1>(result) == NumericalEvent::NONE);
     STATIC_REQUIRE(std::get<0>(result) == Vectord<3>{h / 4, h / 2, 0.0});
 
     constexpr auto packed = [](double coupling) {
-      PackedSymmetricMatrix<double, 3> a{};
-      a.ref(0, 0) = a.ref(1, 1) = 4;
-      a.ref(2, 0) = coupling;
-      a.ref(2, 1) = 4;
-      a.ref(2, 2) = 12;
-      return a;
+      PackedSymmetricMatrix<double, 3> A{};
+      A.ref(0, 0) = A.ref(1, 1) = 4;
+      A.ref(2, 0) = coupling;
+      A.ref(2, 1) = 4;
+      A.ref(2, 2) = 12;
+      return A;
     };
-    constexpr auto check = [b](const auto& m) {
-      const auto [y, status] = LDL(m).solve(b);
+    constexpr auto check = [b](const auto& M) {
+      const auto [y, status] = LDL(M).solve(b);
       return status == NumericalEvent::NONE &&
              y == Vectord<3>{h / 2, 0.0, h / 4};
     };
@@ -624,17 +656,23 @@ TEST_CASE("LDL cancels large terms before subtracting from the RHS", "[LDL]") {
     const auto [z, status] = LDL(packed(4)).solve(b);
     REQUIRE(status == NumericalEvent::NONE);
     REQUIRE(z == Vectord<3>{h / 2, h / 2, -h / 4});
+    Matrix<double, 3, 2> B{};
+    for (std::size_t i = 0; i < 3; ++i) B(i, 0) = b(i);
+    const auto [X, event] = LDL(packed(4)).apply(B);
+    REQUIRE(event == status);
+    REQUIRE(get_col(X, 0) == z);
+    REQUIRE(get_col(X, 1) == Vectord<3>{});
   }
 
   SECTION("Back substitution") {
     // D = I/4 and L(1,0) = -1, L(2,0) = 1. The diagonal solve gives (h,h,h).
     constexpr auto banded = [](double coupling) {
-      BandedMatrix<double, 3, 2> a{};
-      a.ref(0, 0) = 0.25;
-      a.ref(1, 0) = a.ref(2, 1) = coupling;
-      a.ref(2, 0) = 0.25;
-      a.ref(1, 1) = a.ref(2, 2) = 0.5;
-      return a;
+      BandedMatrix<double, 3, 2> A{};
+      A.ref(0, 0) = 0.25;
+      A.ref(1, 0) = A.ref(2, 1) = coupling;
+      A.ref(2, 0) = 0.25;
+      A.ref(1, 1) = A.ref(2, 2) = 0.5;
+      return A;
     };
     constexpr auto result =
         LDL(banded(-0.25)).solve(Vectord<3>{h / 4, 0.0, h / 2});
@@ -650,99 +688,98 @@ TEST_CASE("LDL cancels large terms before subtracting from the RHS", "[LDL]") {
 }
 
 TEST_CASE("LDL reports a fatal event for nonfinite solutions", "[LDL]") {
-  constexpr auto a = [] {
-    BlockDiagonalMatrix<double, 2, 1> m{};
-    m.ref(0, 0) = -1;
-    m.ref(1, 1) = 0.5;
-    return m;
+  constexpr auto A = [] {
+    BlockDiagonalMatrix<double, 2, 1> M{};
+    M.ref(0, 0) = -1;
+    M.ref(1, 1) = 0.5;
+    return M;
   }();
-  STATIC_REQUIRE(LDL(a).is_ind());
-  STATIC_REQUIRE(LDL(a.to_dense()).is_ind());
+  STATIC_REQUIRE(LDL(A).is_ind());
+  STATIC_REQUIRE(LDL(A.to_dense()).is_ind());
   STATIC_REQUIRE(is_fatal_event(NumericalEvent::NONFINITE_SOLUTION));
   // Overflow and NaN arithmetic need runtime evaluation.
-  const auto check = [](const auto& m) {
-    const auto f = LDL(m);
+  const auto check = [](const auto& M) {
+    const auto f = LDL(M);
     for (double value : {std::numeric_limits<double>::max(),
                          std::numeric_limits<double>::infinity(),
                          std::numeric_limits<double>::quiet_NaN()}) {
       const auto [x, event] = f.solve(Vectord<2>{1.0, value});
       REQUIRE(event == NumericalEvent::NONFINITE_SOLUTION);
       REQUIRE(x == Vectord<2>{});
-      auto rhs = make_identity<double, 2>();
-      rhs(1, 1) = value;
-      const auto [y, status] = f.apply(rhs);
+      auto B = make_identity<double, 2>();
+      B(1, 1) = value;
+      const auto [Y, status] = f.apply(B);
       REQUIRE(status == event);
-      REQUIRE(all_equal(y, Matrix<double, 2, 2>{}));
+      REQUIRE(all_equal(Y, Matrix<double, 2, 2>{}));
     }
   };
-  check(a);
-  check(a.to_dense());
+  check(A);
+  check(A.to_dense());
 }
 
 TEST_CASE("LDL solves coupled systems in original coordinates at compile time",
           "[LDL]") {
   STATIC_REQUIRE([] {
-    ArrowheadMatrix<double, 2> a{};
-    a.ref(0, 0) = 4;
-    a.ref(1, 0) = 1;
-    a.ref(2, 0) = 2;
-    a.ref(1, 1) = 1;
-    a.ref(2, 2) = 2;
+    ArrowheadMatrix<double, 2> A{};
+    A.ref(0, 0) = 4;
+    A.ref(1, 0) = 1;
+    A.ref(2, 0) = 2;
+    A.ref(1, 1) = 1;
+    A.ref(2, 2) = 2;
     Vector<double, 3> b{};
     b(0) = 12;
     b(1) = 3;
     b(2) = 8;
-    const auto solves = [&](const auto& m) {
-      const auto [x, event] = LDL(m).solve(b);
+    const auto solves = [&](const auto& M) {
+      const auto [x, event] = LDL(M).solve(b);
       return event == NumericalEvent::NONE && constexpr_abs(x(0) - 1) < 1e-12 &&
              constexpr_abs(x(1) - 2) < 1e-12 && constexpr_abs(x(2) - 3) < 1e-12;
     };
-    return solves(a) && solves(a.to_dense()) && b(0) == 12 && b(1) == 3 &&
+    return solves(A) && solves(A.to_dense()) && b(0) == 12 && b(1) == 3 &&
            b(2) == 8;
   }());
 }
 
 TEST_CASE("LDL counts accepted pivots at the tolerance boundary by sign",
           "[LDL]") {
-  constexpr auto a = [] {
-    BandedMatrix<double, 2, 0> m{};
-    m.ref(0, 0) = 1;
-    m.ref(1, 1) = -0.5;
-    return m;
+  constexpr auto A = [] {
+    BandedMatrix<double, 2, 0> M{};
+    M.ref(0, 0) = 1;
+    M.ref(1, 1) = -0.5;
+    return M;
   }();
-  constexpr auto check = [](const auto& m) {
-    const auto f = LDL(m, config::FactorConfig<double>{.tol = 0.5});
+  constexpr auto check = [](const auto& M) {
+    const auto f = LDL(M, config::FactorConfig<double>{.tol = 0.5});
     if (!f.is_valid() || !f.is_ind()) return false;
     const auto [x, event] = f.solve(Vectord<2>{1.0, 1.0});
-    const auto [inverse, apply_event] = f.apply(make_identity<double, 2>());
+    const auto [Inverse, apply_event] = f.apply(make_identity<double, 2>());
     return event == NumericalEvent::INDEFINITE_FACTORIZATION &&
            x == Vectord<2>{1.0, -2.0} && apply_event == event &&
-           inverse(1, 1) == -2;
+           Inverse(1, 1) == -2;
   };
-  STATIC_REQUIRE(check(a));
-  STATIC_REQUIRE(check(a.to_dense()));
+  STATIC_REQUIRE(check(A));
+  STATIC_REQUIRE(check(A.to_dense()));
 }
 
 TEST_CASE("Arrowhead LDL preserves the Convex solve and apply interface",
           "[LDL]") {
   constexpr auto arrow = [](double shared) {
-    ArrowheadMatrix<double, 2> m{};
-    m.shared.ref(0, 0) = shared;
-    m.diagonal[0].ref(0, 0) = -1;
-    m.diagonal[1].ref(0, 0) = 1;
-    return m;
+    ArrowheadMatrix<double, 2> M{};
+    M.shared.ref(0, 0) = shared;
+    M.diagonal[0].ref(0, 0) = -1;
+    M.diagonal[1].ref(0, 0) = 1;
+    return M;
   };
   constexpr config::FactorConfig<double> cfg{.tol = 1e-12};
   constexpr auto f = LDL(arrow(2), cfg);
   constexpr auto dense = LDL(arrow(2).to_dense(), cfg);
   constexpr Vectord<3> b{0.0, 3.0, 0.0};
-  constexpr Matrix<double, 2, 3> a{b, Vectord<3>{4.0, 0.0, 0.0}};
-  constexpr auto rhs = transpose(a);
+  constexpr Matrix<double, 2, 3> A{b, Vectord<3>{4.0, 0.0, 0.0}};
+  constexpr auto B = transpose(A);
   STATIC_REQUIRE(std::same_as<decltype(f.solve(b)), decltype(dense.solve(b))>);
-  STATIC_REQUIRE(
-      std::same_as<decltype(f.apply(rhs)), decltype(dense.apply(rhs))>);
+  STATIC_REQUIRE(std::same_as<decltype(f.apply(B)), decltype(dense.apply(B))>);
   constexpr auto solved = f.solve(b);
-  constexpr auto applied = f.apply(rhs);
+  constexpr auto applied = f.apply(B);
   constexpr auto event = std::get<1>(solved);
   STATIC_REQUIRE(f.is_valid());
   STATIC_REQUIRE(event == NumericalEvent::INDEFINITE_FACTORIZATION);
@@ -752,54 +789,27 @@ TEST_CASE("Arrowhead LDL preserves the Convex solve and apply interface",
   STATIC_REQUIRE(std::get<0>(applied)(1, 0) == -3);
   STATIC_REQUIRE(std::get<0>(applied)(0, 1) == 2);
   STATIC_REQUIRE(std::get<1>(dense.solve(b)) == event);
-  STATIC_REQUIRE(std::get<1>(dense.apply(rhs)) == event);
+  STATIC_REQUIRE(std::get<1>(dense.apply(B)) == event);
   constexpr auto failed = LDL(arrow(0), cfg);
   STATIC_REQUIRE_FALSE(failed.is_valid());
   STATIC_REQUIRE(is_fatal_event(std::get<1>(failed.solve(b))));
-  STATIC_REQUIRE(is_fatal_event(std::get<1>(failed.apply(rhs))));
+  STATIC_REQUIRE(is_fatal_event(std::get<1>(failed.apply(B))));
 }
-
-namespace {
-template <class A>
-concept CanLDL = requires(const A& a) { LDL(a); };
-
-template <class A>
-concept CanCholesky = requires(const A& a) { Cholesky(a); };
-
-template <class A>
-constexpr bool structured_contract() {
-  A a{};
-  for (std::size_t i = 0; i < A::N; ++i) a.ref(i, i) = 2;
-  static_assert(EndomorphicOperator<A>);
-  Vector<double, A::N> x{};
-  x(0) = 3;
-  if (linalg::apply(a, x)(0) != 6) return false;
-  const auto input = a;
-  const LDL<decltype(input)> f(input);
-  const LDL<decltype((input))> ref(input);
-  static_assert(
-      std::same_as<decltype(a - a), A> && std::same_as<decltype(a + a), A> &&
-      std::same_as<decltype(2.0 * a), A> && std::same_as<decltype(a * 2.0), A>);
-  static_assert(!WritableMatrix<A> && !CanCholesky<A>);
-  return f.is_pd() && ref.is_pd() && f(0, 0) == 2 && (a - a)(0, 0) == 0 &&
-         (a + a)(0, 0) == 4 && (2.0 * a)(0, 0) == 4 && (a * 2.0)(0, 0) == 4;
-}
-} // namespace
 
 TEST_CASE("Hermitian storage conjugates only the upper triangle", "[matrix]") {
   using C = std::complex<double>;
   using M = Matrix<C, 2, 2>;
-  constexpr M a{Vector<C, 2>{C{2}, C{1, 1}}, Vector<C, 2>{C{1, -1}, C{2}}};
+  constexpr auto Mat = mat_traits<M>{};
+  constexpr auto A = Mat(C{2}, C{1, 1}, C{1, -1}, C{2});
   STATIC_REQUIRE_FALSE(CanLDL<M>);
   STATIC_REQUIRE_FALSE(CanCholesky<M>);
-  constexpr SymmetricMatrix h(a);
-  STATIC_REQUIRE(h.is_pd());
-  STATIC_REQUIRE(h(0, 1) == a(0, 1));
-  STATIC_REQUIRE(h(1, 0) == a(1, 0));
-  STATIC_REQUIRE(h(1, 1) == a(1, 1));
-  constexpr M invalid{Vector<C, 2>{C{2}, C{1, -1}},
-                      Vector<C, 2>{C{1, -1}, C{2}}};
-  STATIC_REQUIRE_FALSE(SymmetricMatrix(invalid).is_valid());
+  constexpr SymmetricMatrix H(A);
+  STATIC_REQUIRE(H.is_pd());
+  STATIC_REQUIRE(H(0, 1) == A(0, 1));
+  STATIC_REQUIRE(H(1, 0) == A(1, 0));
+  STATIC_REQUIRE(H(1, 1) == A(1, 1));
+  constexpr auto Invalid = Mat(C{2}, C{1, -1}, C{1, -1}, C{2});
+  STATIC_REQUIRE_FALSE(SymmetricMatrix(Invalid).is_valid());
 }
 
 TEST_CASE(
@@ -824,10 +834,10 @@ TEST_CASE("LDL rejects zero and nonfinite pivots even at zero tolerance",
   constexpr auto rejected = [](double pivot) {
     const config::FactorConfig<double> cfg{.tol = 0};
     for (std::size_t j = 0; j < 2; ++j) {
-      BandedMatrix<double, 2, 0> a{};
-      a.ref(j, j) = pivot;
-      a.ref(1 - j, 1 - j) = 1;
-      if (LDL(a, cfg).is_valid() || LDL(a.to_dense(), cfg).is_valid())
+      BandedMatrix<double, 2, 0> A{};
+      A.ref(j, j) = pivot;
+      A.ref(1 - j, 1 - j) = 1;
+      if (LDL(A, cfg).is_valid() || LDL(A.to_dense(), cfg).is_valid())
         return false;
     }
     return true;
@@ -840,12 +850,12 @@ TEST_CASE("LDL rejects zero and nonfinite pivots even at zero tolerance",
 
 TEST_CASE("Dense LDL preserves unscaled input coefficients", "[LDL]") {
   STATIC_REQUIRE([] {
-    Matrix<double, 2, 2> a{};
-    a(0, 0) = a(1, 1) = 8;
+    Matrix<double, 2, 2> A{};
+    A(0, 0) = A(1, 1) = 8;
     // Scaling 7 by sqrt(2) and back loses precision in double.
-    a(0, 1) = a(1, 0) = 7;
-    const auto f = LDL(a);
-    a(1, 0) = 0;
+    A(0, 1) = A(1, 0) = 7;
+    const auto f = LDL(A);
+    A(1, 0) = 0;
     return f.is_valid() && f(0, 1) == 7 && f(1, 0) == 7 && f(1, 1) == 8;
   }());
 }
@@ -853,45 +863,75 @@ TEST_CASE("Dense LDL preserves unscaled input coefficients", "[LDL]") {
 TEST_CASE("Matrix references preserve constness and storage identity",
           "[matrix]") {
   STATIC_REQUIRE([] {
-    const auto check = []<class A>(A& a, std::size_t i, std::size_t j) {
-      const A& read = a;
-      static_assert(std::same_as<decltype(a.ref(i, j)), double&>);
-      static_assert(std::same_as<decltype(read.ref(i, j)), const double&>);
-      a.ref(i, j) = 7;
-      if (&read.ref(i, j) != &a.ref(i, j) || read(i, j) != 7) return false;
-      if constexpr (SymmetricMatrixContainer<A>)
-        return &read.ref(j, i) == &a.ref(i, j);
-      else return &read.ref(i, j) == &read(i, j);
+    const auto check = []<class Mat>(Mat& A, std::size_t i, std::size_t j) {
+      const Mat& Read = A;
+      static_assert(std::same_as<decltype(A.ref(i, j)), double&>);
+      static_assert(std::same_as<decltype(Read.ref(i, j)), const double&>);
+      A.ref(i, j) = 7;
+      if (&Read.ref(i, j) != &A.ref(i, j) || Read(i, j) != 7) return false;
+      if constexpr (SymmetricMatrixContainer<Mat>)
+        return &Read.ref(j, i) == &A.ref(i, j);
+      else return &Read.ref(i, j) == &Read(i, j);
     };
-    Matrix<double, 2, 3> dense{};
-    PackedSymmetricMatrix<double, 3> packed{};
-    BandedMatrix<double, 4, 1> band{};
-    BlockDiagonalMatrix<double, 2, 2> blocks{};
-    ArrowheadMatrix<double, 2, 2, 2> arrow{};
-    return check(dense, 1, 2) && check(packed, 0, 2) && check(band, 2, 3) &&
-           band(0, 2) == 0 && check(blocks, 2, 3) && blocks(1, 2) == 0 &&
-           check(arrow, 0, 1) && check(arrow, 1, 4) && check(arrow, 4, 5) &&
-           arrow(2, 4) == 0;
+    Matrix<double, 2, 3> D{};
+    PackedSymmetricMatrix<double, 3> P{};
+    BandedMatrix<double, 4, 1> B{};
+    BlockDiagonalMatrix<double, 2, 2> C{};
+    ArrowheadMatrix<double, 2, 2, 2> A{};
+    return check(D, 1, 2) && check(P, 0, 2) && check(B, 2, 3) && B(0, 2) == 0 &&
+           check(C, 2, 3) && C(1, 2) == 0 && check(A, 0, 1) && check(A, 1, 4) &&
+           check(A, 4, 5) && A(2, 4) == 0;
   }());
 }
 
 TEST_CASE("Dense matrix scaling works on either side", "[matrix]") {
   STATIC_REQUIRE([] {
-    Matrix<double, 2, 3> a{};
-    a(1, 2) = 3;
-    static_assert(std::same_as<decltype(a * 2.0), decltype(a)>);
-    return (a * 2.0)(1, 2) == 6 && (2.0 * a)(1, 2) == 6;
+    Matrix<double, 2, 3> A{};
+    A(1, 2) = 3;
+    static_assert(std::same_as<decltype(A * 2.0), decltype(A)>);
+    return (A * 2.0)(1, 2) == 6 && (2.0 * A)(1, 2) == 6;
   }());
+}
+
+TEST_CASE(
+    "Banded multiplication uses both triangles and shortens trailing columns",
+    "[matrix]") {
+  constexpr auto A = [] {
+    BandedMatrix<double, 4, 2> M{};
+    M.ref(0, 0) = 1;
+    M.ref(1, 0) = 2;
+    M.ref(2, 0) = 3;
+    M.ref(1, 1) = 4;
+    M.ref(2, 1) = 5;
+    M.ref(3, 1) = 6;
+    M.ref(2, 2) = 7;
+    M.ref(3, 2) = 8;
+    M.ref(3, 3) = 9;
+    return M;
+  }();
+  constexpr Vectord<4> x{1., 2., 3., 4.};
+  STATIC_REQUIRE(A * x == Vectord<4>{14., 49., 66., 72.});
+}
+
+TEST_CASE("Diagonal banded multiplication counts each diagonal entry once",
+          "[matrix]") {
+  constexpr auto A = [] {
+    BandedMatrix<double, 2, 0> M{};
+    M.ref(0, 0) = 2;
+    M.ref(1, 1) = -3;
+    return M;
+  }();
+  STATIC_REQUIRE(A * Vectord<2>{4., 5.} == Vectord<2>{8., -15.});
 }
 
 TEST_CASE("Packed symmetric writes share storage across triangles", "[LDL]") {
   STATIC_REQUIRE(PackedSymmetricMatrix<double, 3>::STORAGE_SIZE == 6);
   STATIC_REQUIRE([] {
-    PackedSymmetricMatrix<double, 3> a{};
-    a.ref(0, 2) = 5;
-    if (a(2, 0) != 5 || &a.ref(0, 2) != &a.ref(2, 0)) return false;
-    a.ref(2, 0) = -3;
-    return a(0, 2) == -3 && a(1, 1) == 0 && a(2, 1) == 0;
+    PackedSymmetricMatrix<double, 3> A{};
+    A.ref(0, 2) = 5;
+    if (A(2, 0) != 5 || &A.ref(0, 2) != &A.ref(2, 0)) return false;
+    A.ref(2, 0) = -3;
+    return A(0, 2) == -3 && A(1, 1) == 0 && A(2, 1) == 0;
   }());
 }
 
@@ -915,18 +955,18 @@ TEST_CASE("Structured storage and factor dispatch", "[LDL]") {
   STATIC_REQUIRE(BandedMatrix<double, 5, 2>::STORAGE_SIZE == 12);
   STATIC_REQUIRE(BlockDiagonalMatrix<double, 3, 2>::STORAGE_SIZE == 9);
   STATIC_REQUIRE([] {
-    ArrowheadMatrix<double, 2> a{};
-    a.shared.ref(0, 0) = 4;
-    a.diagonal[0].ref(0, 0) = 2;
-    a.diagonal[1].ref(0, 0) = 1;
-    a.coupling[0](0, 0) = 1;
-    const auto factor = LDL(a);
+    ArrowheadMatrix<double, 2> A{};
+    A.shared.ref(0, 0) = 4;
+    A.diagonal[0].ref(0, 0) = 2;
+    A.diagonal[1].ref(0, 0) = 1;
+    A.coupling[0](0, 0) = 1;
+    const auto factor = LDL(A);
     static_assert(std::same_as<decltype(factor(0, 1)), double>);
-    if (factor(0, 1) != 1 || a(1, 2) != 0 || a(0, 1) != 1 ||
-        !Cholesky(a.to_dense()).is_pd())
+    if (factor(0, 1) != 1 || A(1, 2) != 0 || A(0, 1) != 1 ||
+        !Cholesky(A.to_dense()).is_pd())
       return false;
-    a.diagonal[0].ref(0, 0) = 1e-12;
-    return !LDL(a).is_valid() &&
-           LDL(a, config::FactorConfig<double>{.tol = 1e-14}).is_valid();
+    A.diagonal[0].ref(0, 0) = 1e-12;
+    return !LDL(A).is_valid() &&
+           LDL(A, config::FactorConfig<double>{.tol = 1e-14}).is_valid();
   }());
 }

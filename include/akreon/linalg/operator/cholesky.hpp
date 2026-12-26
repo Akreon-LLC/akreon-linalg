@@ -64,28 +64,18 @@ private:
    * @param[in] A Positive-definite input matrix copied for column updates.
    */
   constexpr void factor(Mat A) {
-    auto chol = [&]<std::size_t j = 0>(this auto&& self) {
-      if constexpr (j >= SymmetricBase::N) {
-        return;
-      } else {
-        constexpr std::size_t next = j + 1;
-        // Subtract contributions of the previously computed columns of G.
-        if constexpr (j > 0) {
-          const auto A_jn_j = get_block<j, SymmetricBase::N, j, next>(A);
-          const auto A_jn_0j = get_block<j, SymmetricBase::N, 0, j>(A);
-          const auto A_j_0j = get_block<j, next, 0, j>(A);
-          const auto lhs = A_jn_j - A_jn_0j * transpose(A_j_0j);
-          A = set_block<j, SymmetricBase::N, j, next>(A, lhs);
-        }
-        const auto A_jn_j = get_block<j, SymmetricBase::N, j, next>(A);
-        // Take the positive pivot root, then scale the remaining column.
-        const auto a_jj = constexpr_sqrt_safe(A(j, j));
-        A = set_block<j, SymmetricBase::N, j, next>(A, T(1) / a_jj * A_jn_j);
-        return self.template operator()<next>();
+    // The completed columns of G occupy the lower triangle of A.
+    auto update = [&]<std::size_t j = 0>(this auto&& self) -> void {
+      for (std::size_t i = j; i < SymmetricBase::N; ++i) {
+        T sum{};
+        for (std::size_t k = 0; k < j; ++k) sum += A(i, k) * A(j, k);
+        A(i, j) -= sum;
       }
+      const T scale = T(1) / constexpr_sqrt_safe(A(j, j));
+      for (std::size_t i = j; i < SymmetricBase::N; ++i) A(i, j) *= scale;
+      if constexpr (j + 1 < SymmetricBase::N) self.template operator()<j + 1>();
     };
-
-    chol();
+    update();
 
     // Pack the completed lower factor, including its diagonal.
     G_vec = get_lower_triangle_with_diag(A);

@@ -213,8 +213,7 @@ private:
                       : minus;
         }
       }
-      auto shifted = H;
-      for (std::size_t j = 0; j < N; ++j) shifted(j, j) -= shift;
+
       bool double_shift = false;
       T trace = T(0), determinant = T(0);
       if constexpr (linalg::Real<T>) {
@@ -226,15 +225,19 @@ private:
           determinant = a * d - b * c;
         }
       }
+      decltype(H) shifted{};
       if (double_shift) {
         // Use the real quadratic H^2 - trace*H + determinant*I for a pair.
         shifted = H * H - trace * H;
         for (std::size_t j = 0; j < N; ++j) shifted(j, j) += determinant;
+      } else {
+        shifted = H;
+        for (std::size_t j = 0; j < N; ++j) shifted(j, j) -= shift;
       }
       // Update H by QR similarity and accumulate its basis change in U.
       const auto qr = QR(shifted);
       const auto Q = qr.Q();
-      if (double_shift) H = transpose(Q) * (H * Q);
+      if (double_shift) H = linalg::adjoint_product(Q, H * Q);
       else {
         H = qr.R() * Q;
         for (std::size_t j = 0; j < N; ++j) H(j, j) += shift;

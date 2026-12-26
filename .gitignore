@@ -53,3 +53,4 @@ docs/doxygen/
 # Local CI/development dependency checkouts
 .deps/
 CMakeUserPresets.json
+/benchmarks/__pycache__/

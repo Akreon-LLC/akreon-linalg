@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include "matrix_concepts.hpp"
 
 namespace linalg {
@@ -108,11 +109,11 @@ struct DenseExpansion {
    * @return Independent dense matrix in original coordinate order.
    */
   constexpr auto to_dense() const {
-    const auto& a = static_cast<const Derived&>(*this);
-    Matrix<matrix_scalar_t<Derived>, Derived::N, Derived::N> out{};
+    const auto& A = static_cast<const Derived&>(*this);
+    Matrix<matrix_scalar_t<Derived>, Derived::N, Derived::N> D{};
     for_each_stored<Derived>(
-        [&](auto i, auto j) { out(i, j) = out(j, i) = a(i, j); });
-    return out;
+        [&](auto i, auto j) { D(i, j) = D(j, i) = A(i, j); });
+    return D;
   }
 };
 } // namespace detail
@@ -120,53 +121,53 @@ struct DenseExpansion {
 /**
  * @brief Add matching matrices without visiting structural zeros.
  *
- * @param[in] a Left operand.
- * @param[in] b Right operand.
- * @return a + b in the original layout.
+ * @param[in] A Left operand.
+ * @param[in] B Right operand.
+ * @return A + B in the original layout.
  */
-template <SymmetricMatrixContainer A>
-constexpr A operator+(const A& a, const A& b) {
-  A out{};
-  detail::for_each_stored<A>(
-      [&](auto i, auto j) { out.ref(i, j) = a(i, j) + b(i, j); });
-  return out;
+template <SymmetricMatrixContainer Mat>
+constexpr Mat operator+(const Mat& A, const Mat& B) {
+  Mat C{};
+  detail::for_each_stored<Mat>(
+      [&](auto i, auto j) { C.ref(i, j) = A(i, j) + B(i, j); });
+  return C;
 }
 
 /**
  * @brief Subtract matching matrices without visiting structural zeros.
  *
- * @param[in] a Left operand.
- * @param[in] b Right operand.
- * @return a - b in the original layout.
+ * @param[in] A Left operand.
+ * @param[in] B Right operand.
+ * @return A - B in the original layout.
  */
-template <SymmetricMatrixContainer A>
-constexpr A operator-(const A& a, const A& b) {
-  A out{};
-  detail::for_each_stored<A>(
-      [&](auto i, auto j) { out.ref(i, j) = a(i, j) - b(i, j); });
-  return out;
+template <SymmetricMatrixContainer Mat>
+constexpr Mat operator-(const Mat& A, const Mat& B) {
+  Mat C{};
+  detail::for_each_stored<Mat>(
+      [&](auto i, auto j) { C.ref(i, j) = A(i, j) - B(i, j); });
+  return C;
 }
 
 /**
  * @brief Scale each stored coefficient.
  *
  * @param[in] scale Scalar multiplier.
- * @param[in] a Structured input matrix.
+ * @param[in] A Structured input matrix.
  * @return Product in the original layout and coefficient type.
  */
-template <SymmetricMatrixContainer A, Real S>
-constexpr A operator*(const S& scale, const A& a) {
-  A out{};
-  detail::for_each_stored<A>(
-      [&](auto i, auto j) { out.ref(i, j) = scale * a(i, j); });
-  return out;
+template <SymmetricMatrixContainer Mat, Real S>
+constexpr Mat operator*(const S& scale, const Mat& A) {
+  Mat C{};
+  detail::for_each_stored<Mat>(
+      [&](auto i, auto j) { C.ref(i, j) = scale * A(i, j); });
+  return C;
 }
 
 /** @brief Scale a structured matrix while preserving its layout. */
-template <SymmetricMatrixContainer A, Real S>
-  requires MatScaleCompatible<A, S>
-constexpr A operator*(const A& a, const S& scale) {
-  return scale * a;
+template <SymmetricMatrixContainer Mat, Real S>
+  requires MatScaleCompatible<Mat, S>
+constexpr Mat operator*(const Mat& A, const S& scale) {
+  return scale * A;
 }
 
 /**
@@ -174,16 +175,16 @@ constexpr A operator*(const A& a, const S& scale) {
  *
  * Each stored off-diagonal entry contributes to both corresponding rows.
  *
- * @param[in] a Structured matrix.
+ * @param[in] A Structured matrix.
  * @param[in] x Vector in original coordinate order.
  * @return Product in the same coordinate order.
  */
-template <SymmetricMatrixContainer A, VectorContainer V>
-  requires MatVecCompatible<A, V>
-constexpr auto operator*(const A& a, const V& x) {
-  Vector<matrix_scalar_t<A>, A::N> y{};
-  detail::for_each_stored<A>([&](auto i, auto j) {
-    const auto value = a(i, j);
+template <SymmetricMatrixContainer Mat, VectorContainer V>
+  requires MatVecCompatible<Mat, V>
+constexpr auto operator*(const Mat& A, const V& x) {
+  Vector<matrix_scalar_t<Mat>, Mat::N> y{};
+  detail::for_each_stored<Mat>([&](auto i, auto j) {
+    const matrix_scalar_t<Mat> value = A(i, j);
     y(i) += value * x(j);
     if (i != j) y(j) += value * x(i);
   });

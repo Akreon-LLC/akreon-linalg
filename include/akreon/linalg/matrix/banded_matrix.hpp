@@ -73,4 +73,33 @@ template <Real T, std::size_t N, std::size_t W>
 struct mat_traits<BandedMatrix<T, N, W>>
     : detail::structured_traits<T, N, SymmetricLayout::Banded> {};
 
+/**
+ * @brief Multiply a symmetric banded matrix by a vector.
+ *
+ * Visit each packed lower column once. Each off-diagonal coefficient
+ * updates two entries of the output vector.
+ *
+ * @tparam T Real coefficient type.
+ * @tparam N Matrix order.
+ * @tparam W Number of stored subdiagonals.
+ * @tparam V Vector type with N entries of type T.
+ * @param[in] A Symmetric matrix in packed band storage.
+ * @param[in] x Vector to multiply.
+ * @return `Vector<T, N>` containing A * x.
+ */
+template <Real T, std::size_t N, std::size_t W, VectorContainer V>
+  requires MatVecCompatible<BandedMatrix<T, N, W>, V>
+constexpr auto operator*(const BandedMatrix<T, N, W>& A, const V& x) {
+  Vector<T, N> y{};
+  std::size_t offset = 0;
+  for (std::size_t j = 0; j < N; ++j) {
+    for (std::size_t i = j; i < std::min(N, j + W + 1); ++i) {
+      const T value = A.data[offset++];
+      y(i) += value * x(j);
+      if (i != j) y(j) += value * x(i);
+    }
+  }
+  return y;
+}
+
 } // namespace linalg

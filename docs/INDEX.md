@@ -5,6 +5,7 @@ Fixed-size linear algebra and numerical methods in C++26.
 ## Start here
 
 - [Build, install, and examples](https://github.com/Akreon-LLC/akreon-linalg#readme)
+- [Performance benchmarks](https://akreon.ai/akreon-linalg/benchmarks/) for Linux x64 and ARM64, with methodology and raw data.
 - [Architecture](ARCHITECTURE.md): source organization and design.
 - [Structured matrix verification](TESTING.md) covers residual checks and timing reports.
 - [Support and roadmap](ROADMAP.md): implemented capabilities and limitations.

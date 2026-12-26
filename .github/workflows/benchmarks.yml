@@ -1,0 +1,46 @@
+name: Linalg benchmarks
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 6 * * 1'
+  pull_request:
+    paths:
+      - 'benchmarks/**'
+      - 'include/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/benchmarks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","ubuntu-24.04-arm"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 120 }}
+    env:
+      CXX: g++-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-14 libeigen3-dev libopenblas-dev liblapacke-dev
+      - run: |
+          python3 -B -m unittest discover -s benchmarks
+          /usr/bin/time -v python3 -B benchmarks/run.py ${{ github.event_name == 'pull_request' && '--smoke' || '' }}
+      - if: always()
+        run: |
+          for report in out/benchmarks/*/report.md; do
+            if test -f "$report"; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linalg-1t-${{ matrix.runner }}
+          if-no-files-found: error
+          path: out/benchmarks/
+          retention-days: 30
+          compression-level: 9

@@ -57,7 +57,19 @@ For offline tests, provide a local Catch2 checkout:
 
 The public target is `Akreon::Linalg`, exported through the `AkreonLinalg` package.
 
+### Benchmarks
+
+See [benchmarks](benchmarks/README.md) for local Release comparisons with
+Eigen and OpenBLAS. Benchmark targets are opt-in and never installed.
+
 ### Installed package
+
+For a minimal install into a fresh prefix, configure with
+`-DAKREON_LINALG_INSTALL_TEST_SUPPORT=OFF`. This installs the public headers,
+`Akreon::Linalg` package metadata, LICENSE and NOTICE. The default also
+provides test-support headers and the `Akreon::LinalgTestSupport` and
+`Akreon::LinalgSanitizers` targets used by downstream tests.
+Disable both test build options above to skip Catch2 during configuration.
 
 Install the library:
 
