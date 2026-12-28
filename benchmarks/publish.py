@@ -54,7 +54,8 @@ def publish(results, output, commit):
     revision = commit or "main"
     page = [f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Performance benchmarks · Akreon Linalg</title>
+<title>C++26 Linear Algebra Benchmarks: akreon-linalg vs. Eigen &amp; OpenBLAS | Akreon</title>
+<meta name="description" content="Compare akreon-linalg with Eigen, OpenBLAS and LAPACK on Linux x64 and ARM64. Explore C++26 benchmarks for latency, memory use and numerical accuracy.">
 <style>
 body{{font:16px/1.55 system-ui;color:#172f45;background:#f1f5f8;max-width:900px;margin:4% auto;padding:0 4%}}
 section{{background:white;padding:1.4rem;margin:1rem 0;border-radius:10px}}

@@ -51,12 +51,26 @@ void dense(Trial<T, N>& t) {
                 : INFINITY;
     if (t.layout == "dense")
       t.pair("dot", name, dot, ref_dot, std::abs(double(dot()) - ref_dot()),
-             sizeof(x), sizeof(eigen_x));
-    t.pair("gemv", name, mv, ref_mv, err, sizeof(A), sizeof(EigenA));
+             sizeof(x), sizeof(eigen_x), [&] {
+               accuracy::Sum target;
+               for (size_t i = 0; i < N; ++i) target.product(x(i), y(i));
+               accuracy::Errors errors;
+               errors.observe(target, dot(), ref_dot());
+               return errors.result();
+             });
+    t.pair("gemv", name, mv, ref_mv, err, sizeof(A), sizeof(EigenA),
+           [&] { return accuracy::gemv<N>(A, x, actual, expected); });
     t.pair("gemm", name, mm, ref_mm, diff<N, N>(mm(), ref_mm()), sizeof(A),
-           sizeof(EigenA));
+           sizeof(EigenA), [&] {
+             return accuracy::product<N>(N, N, std::cref(A), std::cref(B), mm(),
+                                         ref_mm());
+           });
     t.pair("transpose_product", name, tm, ref_tm, diff<N, N>(tm(), ref_tm()),
-           sizeof(A), sizeof(EigenA));
+           sizeof(A), sizeof(EigenA), [&] {
+             return accuracy::product<N>(
+                 N, N, [&](size_t i, size_t k) { return A(k, i); },
+                 std::cref(B), tm(), ref_tm());
+           });
   };
   check(
       "eigen", [&] { return eigen_x.dot(eigen_y); },

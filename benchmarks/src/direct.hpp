@@ -32,13 +32,14 @@ using namespace linalg;
  * @param[in] solve Reference solve using a precomputed factor and column-major
  * inputs.
  * @param[in] matrix_bytes Reference matrix storage in bytes.
+ * @param[in] reconstruction Reference factor reconstruction residual.
  * @param[in] factor_bytes Reference factor storage in bytes.
  */
 template <class T, size_t N, class Mat, class F, class Multiply, class Factor,
           class Solve>
 void direct(Trial<T, N>& t, const char* name, const Mat& A, const F& f,
             const Matrix<T, N, 2>& R, Multiply mv, Factor factor, Solve solve,
-            size_t matrix_bytes, size_t factor_bytes) {
+            size_t matrix_bytes, size_t factor_bytes, auto reconstruction) {
   using EigenRhs = Eigen::Matrix<T, N, 2>;
   using V = Eigen::Matrix<T, N, 1>;
   EigenRhs EigenB;
@@ -74,23 +75,32 @@ void direct(Trial<T, N>& t, const char* name, const Mat& A, const F& f,
   }
   t.pair(
       "gemv", name, [&] { return A * v; }, [&] { return mv(w); }, me, sizeof(A),
-      matrix_bytes);
+      matrix_bytes, [&] { return accuracy::gemv<N>(D, v, product, other); });
   t.pair(
       "factor", name, [&] { return LDL(A); }, factor, e, sizeof(f),
-      factor_bytes);
+      factor_bytes,
+      [&] { return Accuracy{accuracy::ldlt<N>(D, f), reconstruction(D)}; });
   t.pair(
       "solve", name, [&] { return f.solve(v); }, [&] { return solve(w); }, se,
-      sizeof(f), factor_bytes);
+      sizeof(f), factor_bytes,
+      [&] {
+        return Accuracy{accuracy::backward<N, 1>(D, v, z),
+                        accuracy::backward<N, 1>(D, v, ref)};
+      });
   t.pair(
       "apply", name, [&] { return f.apply(R); }, [&] { return solve(EigenB); },
-      e, sizeof(f), factor_bytes);
+      e, sizeof(f), factor_bytes,
+      [&] {
+        return Accuracy{accuracy::backward<N, 2>(D, R, X),
+                        accuracy::backward<N, 2>(D, R, Y)};
+      });
   auto schur = [&] { return transpose(R) * std::get<0>(f.apply(R)); };
   auto reference = [&] {
     return Eigen::Matrix<T, 2, 2>(EigenB.transpose() * solve(EigenB));
   };
   t.pair("schur", name, schur, reference,
-         std::max(e, diff<2, 2>(schur(), reference())), sizeof(f),
-         factor_bytes);
+         std::max(e, diff<2, 2>(schur(), reference())), sizeof(f), factor_bytes,
+         [&] { return accuracy::schur<N>(D, R, schur(), reference()); });
 }
 
 /**
@@ -136,7 +146,20 @@ void sparse_reference(Trial<T, N>& t, const Mat& A, const F& f,
       t, "eigen_sparse", A, f, R,
       [&](const auto& v) { return std::decay_t<decltype(v)>(B * v); }, factor,
       [&](const auto& q) { return std::decay_t<decltype(q)>(g.solve(q)); },
-      sizeof(B) + csc(B.nonZeros()), bytes);
+      sizeof(B) + csc(B.nonZeros()), bytes,
+      [&](const auto& D) {
+        Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic> Lower(
+            g.matrixL().nestedExpression());
+        Lower.diagonal().setOnes();
+        const auto pivots = g.vectorD();
+        return accuracy::reconstruct<N>(
+            D, Lower, [&](size_t i) { return pivots(i); },
+            [&](size_t i) {
+              return g.permutationPinv().size()
+                         ? size_t(g.permutationPinv().indices()(i))
+                         : i;
+            });
+      });
 }
 
 #ifdef BENCH_BLAS
@@ -235,7 +258,17 @@ void lapack_reference(Trial<T, N>& t, const Mat& A, const F& f,
          band                  ? "lapack_band"
          : t.layout == "block" ? "lapack_block"
                                : "lapack_packed",
-         A, f, R, mv, factor, solve, sizeof(B), sizeof(g));
+         A, f, R, mv, factor, solve, sizeof(B), sizeof(g), [&](const auto& D) {
+           Matrix<T, N, N> Lower{};
+           for (int k = 0; k < N; k += m) {
+             int p = k / m * stride;
+             for (int j = 0; j < m; ++j)
+               for (int i = j; i < m && (!band || i <= j + 2); ++i)
+                 Lower(k + i, k + j) =
+                     g[band ? k / m * stride + j * 3 + i - j : p++];
+           }
+           return accuracy::cholesky<N>(D, Lower);
+         });
 }
 #endif
 } // namespace bench

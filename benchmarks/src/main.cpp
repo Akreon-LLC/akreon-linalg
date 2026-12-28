@@ -13,12 +13,14 @@ void spectral(Trial<T, DIMENSION>&);
  * @brief Run single-threaded comparisons for both scalar precisions.
  *
  * @param[in] argc Argument count including the executable.
- * @param[in] argv Executable, initial seed, trial count and thread count.
+ * @param[in] argv Executable, initial seed, trial count and thread count and
+ * optional extended suite.
  * @return Zero on success, 1 on numerical failure, 2 for a wrong argument count
  * or 3 for a thread configuration mismatch.
  */
 int main(int argc, char** argv) {
-  if (argc != 4) return 2;
+  if (argc != 4 && (argc != 5 || std::string_view(argv[4]) != "--extended"))
+    return 2;
   constexpr int threads = 1;
   if (std::string_view(argv[3]) != "1" || Eigen::nbThreads() != 1) return 3;
   std::cerr << "Eigen=1";
@@ -34,7 +36,8 @@ int main(int argc, char** argv) {
   bool failed = false;
   auto run = [&]<class T>() {
     for (unsigned i = 0; i < trials; ++i) {
-      bench::Trial<T, DIMENSION> t{seed + i, bool(i % 2), i == 0, threads};
+      bench::Trial<T, DIMENSION> t{seed + i, bool(i % 2), i == 0, threads,
+                                   argc == 5};
       for (auto layout : bench::patterns) {
         t.layout = layout;
         bench::dense(t);

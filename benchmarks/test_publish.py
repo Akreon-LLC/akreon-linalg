@@ -36,6 +36,8 @@ class PublicationTests(unittest.TestCase):
         self.artifact("-arm", "aarch64")
         publish(self.results, self.output, self.commit)
         page = (self.output / "index.html").read_text()
+        self.assertIn("<title>C++26 Linear Algebra Benchmarks: akreon-linalg vs. Eigen &amp; OpenBLAS | Akreon</title>", page)
+        self.assertIn('<meta name="description" content="Compare akreon-linalg with Eigen, OpenBLAS and LAPACK', page)
         for label, arch in (("x64", "x86_64"), ("ARM64", "aarch64")):
             folder = self.output / label
             self.assertEqual((folder / "report.html").read_text(), arch)
