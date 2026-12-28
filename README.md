@@ -125,10 +125,10 @@ A separate [consumer example](examples/consumer) demonstrates installed-package 
 
 See [architecture](docs/ARCHITECTURE.md), [support and roadmap](docs/ROADMAP.md), [contributing](CONTRIBUTING.md), and [security](SECURITY.md).
 
-Generate API documentation with Doxygen and Graphviz installed:
+Generate API documentation with Python 3, Doxygen and Graphviz installed:
 
 ```sh
-doxygen Doxyfile
+python3 docs/build.py
 ```
 
 Open `docs/doxygen/html/index.html`. Tests cover implemented cases, not every dimension or conditioning regime.
