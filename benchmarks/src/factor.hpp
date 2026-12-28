@@ -36,7 +36,11 @@ void rhs_case(Trial<T, N>& t, const F& f, const Matrix<T, N, N>& A,
   double error = status == NumericalEvent::NONE && other == status
                      ? std::max(diff<N, K>(A * X, B), diff<N, K>(A * Y, B))
                      : INFINITY;
-  t.pair(operation, backend, batch_solve, columns, error, sizeof(f), sizeof(f));
+  t.pair(operation, backend, batch_solve, columns, error, sizeof(f), sizeof(f),
+         [&] {
+           return Accuracy{accuracy::backward<N, K>(A, B, X),
+                           accuracy::backward<N, K>(A, B, Y)};
+         });
 }
 
 /**
@@ -101,11 +105,15 @@ void structured(Trial<T, N>& t, const char* name) {
   }
   t.pair(
       "gemv", name, [&] { return A * v; }, [&] { return D * v; }, mv, sizeof(A),
-      sizeof(D));
+      sizeof(D), [&] { return accuracy::gemv<N>(D, v, u, y0); });
   t.pair(
       "solve", name, [&] { return f.solve(v); }, [&] { return g.solve(v); },
       status == NumericalEvent::NONE && ref == status ? sv : INFINITY,
-      sizeof(f), sizeof(g));
+      sizeof(f), sizeof(g),
+      [&] {
+        return Accuracy{accuracy::backward<N, 1>(D, v, z),
+                        accuracy::backward<N, 1>(D, v, w)};
+      });
   auto solve = [&](const auto& fac) { return fac.apply(R); };
   auto [X, s] = solve(f);
   auto [Y, h] = solve(g);
@@ -114,16 +122,24 @@ void structured(Trial<T, N>& t, const char* name) {
                  : INFINITY;
   t.pair(
       "factor", name, [&] { return LDL(A); }, [&] { return LDL(D); }, e,
-      sizeof(f), sizeof(g));
+      sizeof(f), sizeof(g),
+      [&] {
+        return Accuracy{accuracy::ldlt<N>(D, f), accuracy::ldlt<N>(D, g)};
+      });
   t.pair(
       "apply", name, [&] { return solve(f); }, [&] { return solve(g); }, e,
-      sizeof(f), sizeof(g));
+      sizeof(f), sizeof(g),
+      [&] {
+        return Accuracy{accuracy::backward<N, 2>(D, R, X),
+                        accuracy::backward<N, 2>(D, R, Y)};
+      });
   auto schur = [&](const auto& fac) {
     return transpose(R) * std::get<0>(solve(fac));
   };
   t.pair(
       "schur", name, [&] { return schur(f); }, [&] { return schur(g); },
-      std::max(diff<2, 2>(schur(f), schur(g)), e), sizeof(f), sizeof(g));
+      std::max(diff<2, 2>(schur(f), schur(g)), e), sizeof(f), sizeof(g),
+      [&] { return accuracy::schur<N>(D, R, schur(f), schur(g)); });
 }
 
 /**
@@ -164,16 +180,30 @@ void factor(Trial<T, N>& t) {
             : INFINITY;
     t.pair(
         "ldlt", "eigen", [&] { return LDL(A); },
-        [&] { return Eigen::LDLT<E>(B); }, e, sizeof(f), sizeof(g));
+        [&] { return Eigen::LDLT<E>(B); }, e, sizeof(f), sizeof(g),
+        [&] {
+          const E Lower = g.matrixL();
+          Eigen::PermutationMatrix<N> P(g.transpositionsP());
+          const Eigen::PermutationMatrix<N> inverse = P.inverse();
+          const auto reference_error = accuracy::reconstruct<N>(
+              A, Lower, [&](size_t i) { return g.vectorD()(i); },
+              [&](size_t i) { return inverse.indices()(i); });
+          return Accuracy{accuracy::ldlt<N>(A, f), reference_error};
+        });
     t.pair(
         "apply", "eigen", [&] { return f.apply(R); },
-        [&] { return EigenRhs(g.solve(EigenB)); }, e, sizeof(f), sizeof(g));
+        [&] { return EigenRhs(g.solve(EigenB)); }, e, sizeof(f), sizeof(g),
+        [&] {
+          return Accuracy{accuracy::backward<N, 2>(A, R, X),
+                          accuracy::backward<N, 2>(A, R, Y)};
+        });
     auto schur = [&] { return transpose(R) * std::get<0>(f.apply(R)); };
     auto reference = [&] {
       return Eigen::Matrix<T, 2, 2>(EigenB.transpose() * g.solve(EigenB));
     };
     t.pair("schur", "eigen", schur, reference,
-           std::max(e, diff<2, 2>(schur(), reference())), sizeof(f), sizeof(g));
+           std::max(e, diff<2, 2>(schur(), reference())), sizeof(f), sizeof(g),
+           [&] { return accuracy::schur<N>(A, R, schur(), reference()); });
     auto v = get_col(R, 0);
     V w = EigenB.col(0);
     auto [z, status] = f.solve(v);
@@ -184,7 +214,11 @@ void factor(Trial<T, N>& t) {
                            : INFINITY;
     t.pair(
         "solve", "eigen", [&] { return f.solve(v); },
-        [&] { return V(g.solve(w)); }, e, sizeof(f), sizeof(g));
+        [&] { return V(g.solve(w)); }, e, sizeof(f), sizeof(g),
+        [&] {
+          return Accuracy{accuracy::backward<N, 1>(A, v, z),
+                          accuracy::backward<N, 1>(A, v, ref)};
+        });
     auto c = Cholesky(A);
     Eigen::LLT<E> l(B);
     E L = l.matrixL();
@@ -204,14 +238,22 @@ void factor(Trial<T, N>& t) {
     t.pair(
         "cholesky", "lapack", [&] { return Cholesky(A); }, potrf,
         info == 0 && c.is_valid() ? diff<N, N>(c.G(), LapackL) : INFINITY,
-        sizeof(c), sizeof(LapackL));
+        sizeof(c), sizeof(LapackL),
+        [&] {
+          return Accuracy{accuracy::cholesky<N>(A, c.G()),
+                          accuracy::cholesky<N>(A, LapackL)};
+        });
 #endif
     t.pair(
         "cholesky", "eigen", [&] { return Cholesky(A); },
         [&] { return Eigen::LLT<E>(B); },
         c.is_valid() && l.info() == Eigen::Success ? diff<N, N>(c.G(), L)
                                                    : INFINITY,
-        sizeof(c), sizeof(l));
+        sizeof(c), sizeof(l),
+        [&] {
+          return Accuracy{accuracy::cholesky<N>(A, c.G()),
+                          accuracy::cholesky<N>(A, L)};
+        });
   }
   if constexpr (N >= 4 && N % 4 == 0) {
     if (t.layout == "dense")

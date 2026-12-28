@@ -3,6 +3,7 @@
 from contextlib import redirect_stderr
 import csv
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,7 +12,12 @@ from run import (
     FIELDS, allocation_regression, compare, expected_benchmark_cases,
     join_memory, parse_args, summarize, validate,
 )
-from report import cell, render
+from cases import classify
+from report import comparison_tables, memory_summary, render
+
+
+def dashboard_data(page):
+    return json.JSONDecoder().raw_decode(page.split("const rows = ", 1)[1])[0]
 
 
 class TrialCountTest(unittest.TestCase):
@@ -32,18 +38,16 @@ class TrialCountTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
-    def test_grid_boundaries(self):
-        for ratio, tone in [(0.5, "loss"), (0.95, "close"), (1.05, "close"), (2, "gain")]:
-            row = dict(failed="0", speedup=str(ratio), median_ns="10",
-                       reference_median_ns="10", wins="1", valid="2")
-            self.assertIn(f'class="{tone}"', cell(row, False))
-        self.assertIn("Check", cell(dict(failed="1"), False))
-        self.assertIn("Not measured", cell(None, False))
-        row = dict(change_pct="-20", before_ns="10", after_ns="8", matched="2")
-        self.assertIn('class="gain"', cell(row, True))
-        for new in (95, 105):
-            row.update(before_ns="100", after_ns=str(new), change_pct=100 * (new / 100 - 1))
-            self.assertIn('class="close"', cell(row, True))
+    def test_comparison_families_and_storage(self):
+        for backend, layout, family, library, storage in (
+            ("blas", "dense", "Dense", "OpenBLAS", "dense"),
+            ("lapack_packed", "dense", "Structured", "OpenBLAS", "packed"),
+            ("packed_vs_dense", "dense", "Structured vs dense", "Akreon", "packed"),
+            ("eigen_sparse", "sparse", "Sparse crossover", "Eigen Sparse", "sparse"),
+        ):
+            self.assertEqual(classify("gemv", backend, layout)[:3], (family, library, storage))
+        self.assertEqual(classify("factor", "lapack_band", "banded")[1:4],
+                         ("LAPACK", "banded", "ldlt"))
 
     def test_paired_median_and_failure(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -90,15 +94,18 @@ class ReportTest(unittest.TestCase):
         self.assertEqual({g[-1] for g in groups}, {"1"})
         for pattern in ("dense", "arrow", "banded", "block", "sparse"):
             self.assertIn(("float", "4", "svd", "eigen", pattern, "1"), groups)
-            self.assertIn(("double", "32", "schur", "eigen", pattern, "1"), groups)
-            self.assertNotIn(("float", "32", "qr", "eigen", pattern, "1"), groups)
-            for width in (1, 2, 4, 8):
-                key = ("float", "4", f"apply_{width}")
-                self.assertIn((*key, "dense_vs_columns", pattern, "1"), groups)
-                self.assertEqual(
-                    (*key, "structured_vs_columns", pattern, "1") in groups,
-                    pattern != "sparse",
-                )
+            for op in ("schur", "gemm", "ldlt", "apply", "solve"):
+                self.assertEqual(("double", "32", op, "eigen", pattern, "1") in groups,
+                                 pattern == "dense")
+        self.assertFalse(any(g[3].endswith("_vs_columns") for g in groups))
+
+    def test_extended_rhs_is_one_study(self):
+        groups = set(expected_benchmark_cases([4], True, extended=True))
+        for width in (1, 2, 4, 8):
+            op = f"apply_{width}"
+            self.assertIn(("float", "4", op, "dense_vs_columns", "dense", "1"), groups)
+            self.assertEqual(classify(op, "structured_vs_columns", "dense"),
+                             ("RHS scaling", "Akreon", "packed", "rhs_scaling", str(width)))
 
     def test_fixed_input_tail_and_report(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -146,24 +153,18 @@ class ReportTest(unittest.TestCase):
             self.assertEqual(rows[0]["matched"], "1")
             self.assertEqual(rows[0]["change_pct"], "25.0")
             page = (path / "report.html").read_text()
-            self.assertIn('href="#case-0"', page)
-            self.assertIn('id="case-0"', page)
+            self.assertIn("akreon-linalg vs. Eigen | Akreon</title>", page)
+            self.assertIn('<meta name="description" content="Compare akreon-linalg with Eigen in', page)
+            one, four = dashboard_data(page)
+            self.assertEqual(float(one["tail_pct"]), 50)
+            self.assertEqual(float(four["reference_tail_pct"]), 100)
+            self.assertEqual(float(one["reference_p95_ns"]), 12)
+            self.assertEqual(one["samples"], [[10, 12]])
+            self.assertEqual(four["samples"], [[10, 6]])
             comparison = (path / "regression.html").read_text()
-            self.assertIn('aria-label="Threads"', page)
-            self.assertIn("<th>T</th>", page)
-            self.assertIn("● 4 thread(s)", page)
-            self.assertNotIn('aria-label="Threads"', comparison)
-            self.assertIn("Benchmark configuration", comparison)
+            self.assertIn("Benchmark Revision Comparison | Akreon</title>", comparison)
             self.assertIn("Both timings are Akreon", comparison)
-            self.assertIn('aria-label="Reference"', page)
-            self.assertNotIn('aria-label="Reference"', comparison)
-            self.assertIn("+25.0%", comparison)
-            self.assertIn('class="loss"', comparison)
-            self.assertIn("N=4, 1T, 1.5", page)
-            self.assertIn("N=4, 4T, 2", page)
-            self.assertIn(
-                "qr | eigen | banded | double | 4 | —", (path / "report.md").read_text()
-            )
+            self.assertEqual(dashboard_data(comparison)[0]["change_pct"], "25.0")
 
     def test_revision_change_is_median_of_paired_percentages(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -230,11 +231,49 @@ class ReportTest(unittest.TestCase):
             self.assertFalse((after / "comparison.csv").exists())
             self.assertFalse((after / "regression.html").exists())
 
+    def test_masked_spectral_inputs_still_use_dense_storage(self):
+        cases = [dict(family="Dense", library="Eigen", structure=layout,
+                      speedup=ratio, failed=failed)
+                 for layout, ratio, failed in (("arrow", "2", "0"), ("sparse", "0.5", "0"),
+                                                ("dense", "", "1"))]
+        table = list(comparison_tables(cases))
+        self.assertIn("| Akreon dense vs Eigen | 1.25× | 1 | 0 | 1 | 1 |", table)
+
+    def test_independent_error_maxima_exclude_failed_seeds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            with (path / "measurements.csv").open("w") as out:
+                writer = csv.DictWriter(out, fieldnames=FIELDS)
+                writer.writeheader()
+                for seed, (a, b) in enumerate([(1e-8, 3e-8), (2e-8, 0), (1, 1)]):
+                    writer.writerow(dict(seed=seed, n=4, scalar="float", layout="dense",
+                                        operation="qr", comparison="eigen", threads=1,
+                                        akreon_ns=1, reference_ns=1, ok=int(seed < 2),
+                                        error=0, numerical_error=a, reference_numerical_error=b,
+                                        orthogonality=b, reference_orthogonality=a))
+            self.assertEqual(summarize(path), (1, 1, 0))
+            with (path / "summary.csv").open() as source:
+                row, = csv.DictReader(source)
+            self.assertEqual(float(row["numerical_error"]), 2e-8)
+            self.assertEqual(float(row["reference_numerical_error"]), 3e-8)
+            self.assertEqual(float(row["orthogonality"]), 3e-8)
+            self.assertEqual(float(row["reference_orthogonality"]), 2e-8)
+            self.assertEqual(float(row["max_error"]), 0)
+
+    def test_accuracy_required_for_passing_cases(self):
+        group = ("double", "4", "qr", "eigen", "dense", "1")
+        row = dict(seed=42, scalar="double", n="4", operation="qr", comparison="eigen",
+                   layout="dense", threads="1", ok="1", numerical_error="0",
+                   reference_numerical_error="0", orthogonality="0", reference_orthogonality="0")
+        validate([row], [group], [42])
+        for invalid in ("", "nan", "inf", "-1"):
+            with self.assertRaises(ValueError):
+                validate([dict(row, reference_orthogonality=invalid)], [group], [42])
+
     def test_direct_references(self):
         groups = set(expected_benchmark_cases([3, 8], True))
         for op in ("gemv", "factor", "solve", "apply", "schur"):
             for layout, backend in (
-                ("arrow", "eigen_sparse"),
                 ("banded", "lapack_band"),
                 ("block", "lapack_block"),
                 ("dense", "lapack_packed"),
@@ -242,10 +281,20 @@ class ReportTest(unittest.TestCase):
                 key = ("double", "8", op, backend, layout)
                 self.assertIn((*key, "1"), groups)
                 self.assertNotIn((*key, "4"), groups)
-        self.assertIn(("float", "3", "solve", "eigen_sparse", "sparse", "1"), groups)
+        self.assertFalse(any(g[3] == "eigen_sparse" for g in groups))
+        for layout in ("arrow", "banded", "block", "dense"):
+            storage = "packed" if layout == "dense" else layout
+            self.assertIn(("double", "8", "factor", storage + "_vs_dense", layout, "1"), groups)
         self.assertFalse(
             any(g[3].startswith("lapack") for g in expected_benchmark_cases([8], False))
         )
+
+    def test_sparse_timings_require_extended_even_without_blas(self):
+        for extended in (False, True):
+            cases = expected_benchmark_cases([3, 8], False, extended)
+            sparse = {(g[1], g[4]) for g in cases if g[3] == "eigen_sparse"}
+            self.assertEqual(sparse, {("3", "sparse"), ("8", "sparse"), ("8", "arrow"),
+                                      ("8", "banded"), ("8", "block")} if extended else set())
 
     def test_memory_matches_case_and_first_seed(self):
         timings = [
@@ -297,6 +346,15 @@ class ReportTest(unittest.TestCase):
             self.assertEqual(row["requested_bytes"], "32")
             self.assertEqual(row["reference_requested_bytes"], "64")
 
+    def test_heap_summary_distinguishes_zero_from_missing(self):
+        meta = {"probe_control": {"stack_baseline": 1744}}
+        row = dict(comparison="eigen", memory_samples="5", allocation_calls="0",
+                   reference_allocation_calls="0")
+        note = memory_summary([row], meta, 0)
+        self.assertIn("No heap requests observed.", note)
+        self.assertIn("1,744 B", note)
+        self.assertEqual(memory_summary([], meta, 0), "No heap measurements.")
+
     def test_only_internal_reference_allocations_fail_the_run(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
@@ -334,12 +392,11 @@ class ReportTest(unittest.TestCase):
             render(path, dict(arch="test", threads=[1], trials=1), *summarize(path))
             page = (path / "report.html").read_text()
             self.assertIn("Single thread", page)
-            self.assertNotIn('aria-label="Threads"', page)
-            self.assertNotIn("<th>T</th>", page)
-            self.assertNotIn("● 1 thread(s)", page)
-            self.assertIn("Winning dimensions", (path / "report.md").read_text())
+            result, = dashboard_data(page)
+            self.assertEqual(result["failed"], "1")
+            self.assertEqual(result["tail_pct"], "")
+            self.assertEqual(result["samples"], [])
             self.assertIn("No heap measurements", page)
-            self.assertNotIn('data-allocation_calls="0 / 0"', page)
 
     def test_direct_memory(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -378,14 +435,9 @@ class ReportTest(unittest.TestCase):
                                      akreon_ns=6, reference_ns=18, ok=1, error=0, batch=1))
             render(path, dict(arch="test", threads=[1, 4], trials=1), *summarize(path))
             markdown = (path / "report.md").read_text()
-            self.assertNotIn("6 / 18", markdown)
-            self.assertIn("solve | eigen_sparse | arrow | double | 8 | 8 |", markdown)
-            self.assertIn(
-                "6 / 20 | 9 / 24 | 800 / 960 | 0 / 0 | 128 / 320",
-                (path / "report.md").read_text(),
-            )
-            page = (path / "report.html").read_text()
-            self.assertIn("Both sides measured zero", page)
-            self.assertIn('data-requested_bytes="0 / 0"', page)
-            self.assertIn('data-free_calls="— / —"', page)
-            self.assertIn('data-stack_bytes="800 / 960"', page)
+            self.assertIn("| Akreon arrowhead vs Eigen Sparse | 3.17× | 2 | 0 | 0 | 0 |", markdown)
+            one, four = dashboard_data((path / "report.html").read_text())
+            self.assertEqual(one["requested_bytes"], "0")
+            self.assertEqual(one["reference_stack_bytes"], "960")
+            self.assertEqual(one["free_calls"], "")
+            self.assertEqual(four["requested_bytes"], "")

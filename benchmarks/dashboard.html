@@ -1,0 +1,293 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<style>
+*{box-sizing:border-box}
+body{margin:3vh auto;padding:0 3%;max-width:1520px;background:#f5f7fa;color:#172e43;font:14px/1.45 system-ui}
+header,nav,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:6px 0}h1{font-size:24px}h2{font-size:18px}
+#intro{white-space:pre-line;color:#486076}
+nav{margin:18px 0;gap:8px}label{display:grid;gap:4px;font-size:12px;font-weight:600}
+select,button{font:inherit;font-size:14px;cursor:pointer;background:white;color:inherit;border:1px solid #cbd6e0;border-radius:6px;padding:8px}
+nav button{align-self:end}#metric{background:#17354d;color:white}
+.grid{overflow:auto;max-height:66vh;border-radius:10px;background:white;margin:12px 0}
+table{border-spacing:0;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;text-align:right;border:1px solid #f5f7fa}
+thead th{position:sticky;top:0;background:#19374e;color:white;z-index:1}
+th:first-child{position:sticky;left:0;text-align:left;background:white}
+thead th:first-child{background:#19374e;z-index:2}
+small{color:#536b80;font-weight:400;margin-left:8px}
+td button{border:none;background:none;padding:0;width:100%;text-align:right}
+td:has(button):hover{outline:2px solid #19374e;outline-offset:-2px}
+.failed{background:#85294a;color:white}
+#scale{width:112px;height:11px;border-radius:5px}
+output{margin-left:auto}details{margin:14px 0}summary{cursor:pointer;font-weight:600}
+dialog{width:min(900px,96vw);border:0;border-radius:12px;color:inherit;padding:24px}
+dialog::backdrop{background:#10243888}dialog button{float:right}
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}
+svg{width:100%;font:11px system-ui}#reading{white-space:pre-line;font-variant-numeric:tabular-nums}
+dl{display:grid;grid-template-columns:8em minmax(0,76ch);gap:12px}
+dt{font-weight:600}dd{margin:0}
+@media(max-width:540px){dl{display:block}dt{margin-top:12px}}
+</style>
+<header><h1 id="heading">Akreon benchmarks</h1><span id="intro">{{intro}}</span></header>
+<nav><label>Metric<select id="metric" aria-describedby="definition"></select></label></nav>
+<p id="definition" aria-live="polite"></p>
+<div class="bar"><span id="low"></span><span id="scale"></span><span id="high"></span><output></output></div>
+<p id="hint"></p>
+<div class="grid"><table><thead></thead><tbody></tbody></table></div>
+<p>Choose a cell for details. — Unsupported or unmeasured · Failed indicates a numerical check failed.</p>
+<details><summary>Methods and limits</summary>
+<dl>
+<dt>{{scope}}</dt><dd>{{note}}</dd>
+</dl>
+<dl id="methods">
+<dt>Timing</dt><dd>Latency summarizes passing inputs. Fixed P50 and P99 use 101 batch averages on one input. Individual calls can take longer.</dd>
+<dt>Accuracy</dt><dd>Each side is checked separately outside timing. Compare errors within the same operation and precision. Neutral shading does not determine pass or fail.</dd>
+<dt>Storage</dt><dd>Bytes cover one operand or factor. Peak heap, separate workspace and executable size are excluded.</dd>
+<dt>Algorithms</dt><dd>For structured LAPACK comparisons, Akreon uses LDLᵀ and LAPACK uses Cholesky. SVD compares Gram and Jacobi methods. Symmetric eigen compares shifted QR and a self-adjoint solver.</dd>
+</dl>
+</details>
+<dialog><button onclick="this.parentElement.close()">Close</button><h2 id="title"></h2>
+<p id="reading"></p><div class="plots"></div></dialog>
+<script>
+"use strict";
+const rows = {{rows}};
+const regression = {{regression}};
+const $ = selector => document.querySelector(selector);
+function add(parent, tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  parent.append(node);
+  return node;
+}
+const metric = $("#metric");
+const metrics = regression ? {
+  change_pct:["Latency change (%)","Median percentage change in Akreon latency across seeds that passed in both runs."]
+} : {
+  speedup:["Paired speedup","Divide the reference time by Akreon’s time for each passing seed, then take the median. 2× means half the time."],
+  median_ns:["Median latency (ns)","Typical time per operation across passing inputs. Each seed contributes one timing per implementation."],
+  p95_ns:["P95 latency (ns)","At least 95% of passing seed timings are at or below this value. With five seeds this is the slowest."],
+  fixed_median:["Fixed P50 (ns)","Median time per operation across 101 batches on the same input, using the first seed."],
+  jitter_p99:["Fixed P99 (ns)","Second slowest of 101 batch averages on the first input. Individual calls can take longer."],
+  allocation_calls:["Max allocations","Most successful allocation and resize requests observed in one sampled call."],
+  requested_bytes:["Max heap requested (B)","Largest total bytes requested in one sampled call. Resizes count their full new size."],
+  stack_bytes:["Max stack touched (B)","Deepest observed stack write across sampled calls, including worker overhead."],
+  akreon_bytes:["Operand or factor storage (B)","Memory for one vector, matrix or factor on the first seed. Excludes workspace and executable size."],
+  numerical_error:["Max numerical error","Each side’s largest scaled error across passing seeds. Hover for the operation’s error measure."],
+  orthogonality:["Max orthogonality error","Largest absolute entry of QᴴQ − I across passing seeds. QR and eigen use one basis, SVD uses the worse of both."]
+};
+for (const [key,[label]] of Object.entries(metrics)) metric.add(new Option(label,key));
+const labels = {gemm:"GEMM",gemv:"GEMV",dot:"Dot",transpose_product:"AᵀB",qr:"QR",svd:"SVD",
+  symmetric_eig:"Symmetric eigen",ldlt:"LDLᵀ",cholesky:"Cholesky",
+  solve:"Solve · 1 RHS",apply:"Solve · 2 RHS",schur:"Schur",rhs_scaling:"RHS scaling"};
+const dimensions = [...new Set(rows.map(r=>+r.n))].sort((a,b)=>a-b);
+const fields = {family:"Comparison",library:"Reference",scalar:"Precision",structure:"Structure",study:"Operation"};
+if (rows.some(r=>r.rhs)) fields.rhs="RHS";
+if (rows.some(r=>r.threads!=="1")) fields.threads="Threads";
+const filters = {};
+for (const [key,label] of Object.entries(fields)) {
+  const select = add(add($("nav"),"label",label),"select");
+  filters[key] = select;
+  select.setAttribute("aria-label",label);
+  select.add(new Option("All",""));
+  for (const value of [...new Set(rows.map(r=>r[key]))].filter(Boolean).sort())
+    select.add(new Option(key==="study" ? labels[value] || value : value,value));
+  select.onchange = draw;
+}
+function reset() {
+  for (const select of Object.values(filters)) select.selectedIndex=0;
+  metric.selectedIndex=0;
+  if (!regression && !rows.some(r=>+r.failed)) {
+    filters.family.value="Dense";
+    filters.scalar.value="double";
+    filters.structure.value="dense";
+    if (!visible().length) for (const select of Object.values(filters)) select.selectedIndex=0;
+  }
+  draw();
+}
+function visible() {
+  return rows.filter(r=>Object.entries(filters).every(([key,s])=>!s.value || s.value===r[key]));
+}
+filters.family.onchange=()=> {
+  for (const field of ["structure","library","study","rhs"]) if (filters[field]) filters[field].value="";
+  draw();
+};
+add($("nav"),"button","Reset").onclick=reset;
+metric.onchange=draw;
+const fmt = v => v==="" || v==null ? "—" : String(+Number(v).toPrecision(3));
+function sides(r) {
+  if (r.family==="Structured vs dense") return ["Akreon "+r.structure,"Akreon dense"];
+  if (r.family==="RHS scaling") return ["Akreon batch","Akreon columns"];
+  if (r.family==="Sparse crossover") return ["Akreon dense","Eigen Sparse"];
+  return ["Akreon",r.library];
+}
+function errorMeasure(r) {
+  if (["solve","apply","rhs_scaling"].includes(r.study)) return "Backward error";
+  if (r.study==="symmetric_eig") return "Eigenpair residual";
+  if (["ldlt","cholesky","qr","svd"].includes(r.study)) return "Reconstruction error";
+  return "Scaled error vs compensated reference";
+}
+function describe(r) {
+  if (regression) return `Before / after: ${r.before_ns} / ${r.after_ns} ns · ${r.matched} matched seeds · ${fmt(r.change_pct)}%`;
+  const [left,right]=sides(r);
+  const pair=(a,b="reference_"+a)=>fmt(r[a])+" / "+fmt(r[b]);
+  return [
+    `${r.valid} successful seeds · ${r.failed} failed · ${r.wins} ${left} wins · ${fmt(r.speedup)}× paired speedup`,
+    `${left} / ${right} · Median ${pair("median_ns")} ns · P95 ${pair("p95_ns")} ns`,
+    r.batch ? `101 fixed batches · ${pair("batch")} calls/batch · P50 ${pair("fixed_median")} ns · P99 ${pair("jitter_p99","reference_p99")} ns` : "Fixed input unavailable",
+    `${r.memory_samples} probes · Max allocations ${pair("allocation_calls")} · requested ${pair("requested_bytes")} B · stack ${pair("stack_bytes")} B`,
+    `Operand or factor storage ${pair("akreon_bytes","reference_bytes")} B`,
+    `${errorMeasure(r)} ${pair("numerical_error")}`,
+    r.orthogonality!=="" ? `Orthogonality ${pair("orthogonality")}` : ""
+  ].join("\n");
+}
+function caption(r) {
+  const ref = r.comparison.endsWith("_vs_columns") ? "Akreon columns" :
+    r.comparison.endsWith("_vs_dense") ? "Akreon dense" :
+    r.family==="Sparse crossover" ? "Dense vs Eigen Sparse" :
+    r.comparison.startsWith("lapack_") && r.study!=="gemv" ? "LAPACK Cholesky" : r.library;
+  const structure = r.family==="Sparse crossover" ? "irregular input" :
+    r.family==="Dense" && r.layout!=="dense" ? "dense, "+r.layout+" input" : r.structure;
+  return [ref,structure,r.scalar,r.rhs && r.rhs+" RHS",filters.threads && r.threads+"T"].filter(Boolean).join(" · ");
+}
+// Smaller paired readings favor the first implementation. Never divide by zero.
+function advantage(left,right) {
+  if (left===right) return 0;
+  if (!left) return 1;
+  if (!right) return -1;
+  return Math.log2(right/left)/2;
+}
+function color(x) {
+  const strength=Math.min(1,Math.abs(x));
+  return `hsl(${x<0 ? 355 : 172} ${65*strength}% ${96-28*strength}%)`;
+}
+function draw() {
+  const data=visible(), key=metric.value, accuracy=key==="numerical_error" || key==="orthogonality";
+  $("#definition").textContent=metrics[key][1];
+  const paired=!regression && key!=="speedup";
+  const other={akreon_bytes:"reference_bytes",jitter_p99:"reference_p99"}[key] || "reference_"+key;
+  const peak=Math.max(0,...data.filter(r=>!+r.failed).map(r=>Math.abs(+r[key])));
+  const stops=[color(-1),color(0),color(1)];
+  $("#scale").style.background=`linear-gradient(90deg,${stops.join(",")})`;
+  const family=filters.family.value;
+  const [left,right]=family==="Structured vs dense" ? ["Compact","Dense"] :
+    family==="RHS scaling" ? ["Batch","Columns"] : ["Akreon","Reference"];
+  $("#low").textContent=regression ? "Slower" : right+" better";
+  $("#high").textContent=regression ? "Faster" : left+" better";
+  $("#hint").textContent=regression ? "Both timings are Akreon · Median paired change · Negative is faster" :
+    accuracy ? left+" / "+right+" · Lower is better · Differences within 1 machine epsilon are neutral" :
+    paired ? left+" / "+right+" · Lower is better · Equal values are neutral" :
+    right+" ÷ "+left+" · 1× parity · Higher favors "+left;
+  const grid=new Map();
+  for (const r of data) {
+    const id=[r.study,r.comparison,r.layout,r.scalar,r.threads,r.rhs].join("|");
+    if (!grid.has(id)) grid.set(id,new Map());
+    grid.get(id).set(+r.n,r);
+  }
+  $("output").textContent=grid.size ? grid.size+" rows" : "No matches · Adjust filters";
+  $("thead").replaceChildren();
+  const head=add($("thead"),"tr");
+  add(head,"th","Operation / reference");
+  for (const n of dimensions) add(head,"th","N="+n);
+  $("tbody").replaceChildren();
+  for (const id of [...grid.keys()].sort()) {
+    const series=grid.get(id), first=series.values().next().value;
+    const tr=add($("tbody"),"tr");
+    const th=add(tr,"th",labels[first.study] || first.study);
+    add(th,"small",caption(first));
+    for (const n of dimensions) {
+      const r=series.get(n), td=add(tr,"td");
+      if (!r) {td.textContent="—";td.title="Unsupported or unmeasured";continue;}
+      const v=+r[key];
+      let label=fmt(r[key]);
+      if (+r.failed) {label="Failed";td.className="failed";}
+      else if (r[key]!=="") {
+        if (paired) {
+          label+=" / "+fmt(r[other]);
+          if (r[other]!=="" && r[other]!=null) {
+            const epsilon=r.scalar==="float" ? 2**-23 : Number.EPSILON;
+            const neutral=accuracy && Math.abs(v-r[other])<=epsilon;
+            td.style.background=color(neutral ? 0 : advantage(v,+r[other]));
+          }
+        } else {
+          td.style.background=color(regression ? -v/(peak||1) : Math.log2(v)/2);
+          label+=regression?"%":"×";
+        }
+      }
+      const button=add(td,"button",label);
+      button.title=describe(r);
+      button.onclick=()=>inspect(r,series);
+    }
+  }
+}
+// Both series share a log time axis. Keep gaps at missing dimensions.
+function plot(title, points) {
+  const values=points.flatMap(p=>p.slice(1)).filter(v=>v>0);
+  if (!values.length) return;
+  const box=add($(".plots"),"section");
+  add(box,"h3",title);
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 380 200");
+  box.append(svg);
+  function shape(tag,attrs,text,parent=svg) {
+    const node=document.createElementNS(svg.namespaceURI,tag);
+    for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+    if (text!==undefined) node.textContent=text;
+    parent.append(node);
+    return node;
+  }
+  const lo=Math.min(...values), hi=Math.max(...values);
+  const x=i=>points.length===1 ? 205 : 62+300*i/(points.length-1);
+  const y=v=>hi===lo ? 90 : 160-140*Math.log(v/lo)/Math.log(hi/lo);
+  for (const v of new Set([lo,Math.sqrt(lo*hi),hi])) {
+    shape("line",{x1:56,x2:366,y1:y(v),y2:y(v),stroke:"#d3dde4"});
+    shape("text",{x:1,y:y(v)+4},fmt(v));
+  }
+  points.forEach(([tick],i)=>{
+    if (points.length<=12 || i===0 || i===points.length-1 || i===Math.floor(points.length/2))
+      shape("text",{x:x(i),y:184,"text-anchor":"middle"},tick);
+  });
+  for (const side of [1,2]) {
+    const stroke=side===1?"#006b77":"#b9253b";
+    points.forEach((p,i)=>{
+      if (!(p[side]>0)) return;
+      const cx=x(i),cy=y(p[side]);
+      if (i && points[i-1][side]>0)
+        shape("line",{x1:x(i-1),y1:y(points[i-1][side]),x2:cx,y2:cy,stroke,"stroke-width":2});
+      const dot=shape("circle",{cx,cy,r:3,fill:stroke});
+      shape("title",{},p[0]+" · "+p[side]+" ns",dot);
+    });
+  }
+}
+function inspect(r,series) {
+  $("#title").textContent=(labels[r.study]||r.study)+" · "+caption(r)+" · N="+r.n;
+  $("#reading").textContent=r.family+"\n"+describe(r);
+  $(".plots").replaceChildren();
+  const times=item=>!item || +item.failed ? [null,null] : regression ?
+    [+item.before_ns,+item.after_ns] : [+item.median_ns,+item.reference_median_ns];
+  plot("Median ns by N",dimensions.map(n=>[n,...times(series.get(n))]));
+  if (!regression) {
+    const sorted=[0,1].map(j=>r.samples.map(p=>p[j]).sort((a,b)=>a-b));
+    plot("Seed latency · ns by percentile",sorted[0].map((v,i)=>
+      [Math.round(100*(i+1)/sorted[0].length)+"%",v,sorted[1][i]]));
+    if (r.rhs) {
+      const widths=rows.filter(s=>s.comparison===r.comparison && s.layout===r.layout &&
+        s.scalar===r.scalar && s.threads===r.threads && s.n===r.n).sort((a,b)=>a.rhs-b.rhs);
+      plot("Median ns by RHS count",widths.map(s=>[s.rhs,...times(s)]));
+    }
+  }
+  const [left,right]=regression ? ["Before","After"] : sides(r);
+  $("dialog span").textContent="Teal · "+left+" / Red · "+right;
+  $("dialog").showModal();
+}
+if (regression) {
+  $("#heading").textContent="Akreon · Revision comparison";
+  $("#methods").remove();
+}
+add($("dialog"),"span");
+add($("dialog"),"small","Log time axis · Equally spaced samples");
+reset();
+</script>

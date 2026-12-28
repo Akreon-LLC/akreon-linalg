@@ -7,6 +7,7 @@ libopenblas-dev and liblapacke-dev. These are optional developer dependencies.
 
 ```sh
 python3 benchmarks/run.py --smoke
+python3 benchmarks/run.py --smoke --extended
 python3 benchmarks/run.py --smoke --lto --native
 python3 benchmarks/run.py
 python3 benchmarks/run.py --sizes 128 256 --seed 73 --trials 1
@@ -36,8 +37,8 @@ The [harness](src/harness.hpp) measures **elapsed nanoseconds per operation**
 on one thread. A *seed* selects the input. A *batch* repeats one operation on
 that same input so the cost of reading the clock is spread over many calls.
 
-1. **Check correctness.** Run Akreon and the reference on the same input.
-   A nonfinite error or an error above `64 × N × epsilon` skips timing for
+1. **Check correctness and measure accuracy.** Run Akreon and the reference on the same input.
+   A nonfinite gate error or a gate error above `64 × N × epsilon` skips timing for
    that pair and fails the run. Epsilon is the scalar type's machine precision.
 2. **Calibrate each side.** Start with one call and double the count until
    a practice batch takes at least 50 µs or reaches 1,048,576 calls.
@@ -53,26 +54,93 @@ that same input so the cost of reading the clock is spread over many calls.
 selected 2,048 calls. A batch taking 99.42 µs gives **99,420 ns ÷ 2,048 ≈ 48.54 ns
 per multiplication**. The 50 µs target applies only to calibration.
 
-| Question | Measurement |
+### Timing metrics
+
+For each case, let `aᵢ` and `bᵢ` be the Akreon and reference timings for
+passing seed `i`. Each seed has equal weight, including the first. For
+percentiles, sort the readings from smallest to largest and use one-based ranks.
+
+| Dashboard metric | Calculation |
 |---|---|
-| How fast is a typical input? | Median time across successful seeds |
-| How long do 95% of inputs take at most? | Nearest-rank P95 across successful seeds |
-| How much does timing vary on one input? | First-seed median, P95, P99 and maximum across 101 batch averages |
-| How much faster is Akreon? | Median of the reference time divided by Akreon time for each successful seed |
+| Paired speedup | Median of the per-seed ratios `bᵢ / aᵢ`. This can differ from the ratio of the two medians. |
+| Median latency (ns) | Median of each side’s seed timings. For an even count, average the two middle values. |
+| P95 latency (ns) | Rank `ceil(0.95 × passing seeds)` on each side. With five smoke seeds, this is the maximum. |
+| Fixed P50 (ns) | Rank 51 of 101 batch averages on the first seed, separately for each side. |
+| Fixed P99 (ns) | Rank 100 of those same 101 averages, the second slowest. |
 
-Batch averages smooth out individual spikes. Even the maximum cannot establish
-a worst-case latency bound for a single call.
+The fixed-input readings are unavailable if the first seed fails. Batch
+averages can hide individual spikes. They cannot establish per-call jitter
+or real-time bounds. For offline analysis, `summary.csv` retains fixed P95,
+maximum and normalized spread `100 × (P99 / P50 − 1)` in `tail_pct` and
+`reference_tail_pct`. A small median can magnify noise in this percentage.
 
-### Numerical checks
+### Comparative accuracy
 
-Depending on the operation, the error measures an entrywise difference or a
-reconstruction or solve residual. Real matrix comparisons divide the largest
-absolute entry error by `max(1, largest absolute reference entry)`. Vector,
-dot product, SVD and symmetric eigen checks use absolute errors.
+Each successful timing seed also gets two independent numerical errors.
+The [accuracy helpers](src/accuracy.hpp) run before calibration, outside
+the timed batches and memory probes. The dashboard shows the maximum for
+each side over the same passing seeds. These maxima can occur on different
+seeds. Compare values within one operation and precision.
+
+Write `m(X)` for the largest absolute entry of X. Unless specified below,
+the scaled error is `m(actual − target) / max(1, m(target))`.
+
+| Operation | Max numerical error per implementation |
+|---|---|
+| Dot, GEMV, GEMM and transpose product | Scaled difference from a common reference computed from the original operands. Fused multiply-add recovers product rounding errors and TwoSum compensates summation in double precision. |
+| Cholesky and LDLᵀ | Reconstruct `L Lᵀ` or `L D Lᵀ` against the input in elimination order. Apply each factor’s permutation and unpack structured reference factors first. |
+| Single or multiple RHS and RHS scaling | Worst column’s normwise backward error, `‖Ax − b‖∞ / (‖A‖∞ ‖x‖∞ + ‖b‖∞)`. The matrix norm is the maximum absolute row sum. An exact zero system scores zero. |
+| Schur | Scaled difference from an independent double-precision Cholesky solve with compensated correction `RᵀX + Xᵀ(R − AX)`. For symmetric positive definite A this cancels the first-order solve error. |
+| QR and SVD | Scaled reconstruction error for `Q R` or `U Σ Vᴴ` against A. |
+| Symmetric eigen | Scaled eigenpair residual for `A V` against `V Λ`, using that implementation’s own eigenvectors and eigenvalues. |
+
+**Max orthogonality error** is `m(QᴴQ − I)` for QR or the symmetric
+eigenbasis. For SVD take the larger error of the U and V bases. Other
+operations show a dash. Spectral checks use complex long double arithmetic,
+which can have the same precision as double on some platforms. All references
+are numerical approximations. Small differences may reflect roundoff in the
+check itself.
+
+Both CSVs use `numerical_error` and `orthogonality` for Akreon and the
+`reference_` prefix for the second side. The raw file contains per-seed
+values and the summary contains maxima. A nonfinite accuracy measurement
+fails the seed. Earlier runs without these fields cannot recover them from
+the original paired check.
+
+### Correctness gate
+
+The original paired error remains in `measurements.csv` as `error` and
+in `summary.csv` as `max_error` over passing seeds.
+It cannot rank the two implementations by accuracy. Some checks compare
+outputs directly. Others check both results against the original problem
+and keep the larger error.
+
+For matrices, [diff](src/harness.hpp) computes
+`max(abs(actual − expected)) / max(1, max(abs(expected)))` over entries.
+This is an absolute error when every expected entry has magnitude below one.
+The checks below use that scaling unless marked absolute.
+
+| Operation | What the harness checks before timing |
+|---|---|
+| Dot and GEMV | Absolute difference for dot, largest absolute component difference for GEMV. |
+| GEMM and transpose product | Difference between the two output matrices. |
+| Dense Cholesky | Difference between the lower triangular factors. |
+| LDLᵀ and structured factorization | Reuse the factors to solve two right-hand sides and check both `A X` results against `B`. |
+| Solves | Multiple RHS use solve residuals. Single RHS compare solution components by absolute difference. Dense Eigen and direct library cases also include the two-RHS residual. |
+| Schur | Difference between the two `Rᵀ A⁻¹ R` results and the underlying solve residuals. |
+| QR | Reconstruct each input as `Q R` and keep the larger error. |
+| SVD and symmetric eigen | Largest absolute reconstruction error across both implementations, using `U Σ Vᴴ` or `V Λ Vᴴ`. |
+| RHS scaling | Check `A X` against `B` for both batched and repeated column solves. |
+
+For example, if the largest residual entry in `A X − B` is `2e-8` and
+the largest absolute entry in `B` is 4, the scaled error is `5e-9`.
+A nonfinite error or a value above `64 × N × epsilon` fails the seed.
+A failed seed marks the dashboard cell **Failed** even if other seeds pass.
+The raw CSV retains each timed case’s check result, including failures.
 
 ## Memory measurements
 
-Select **View** in `report.html` to switch from speedup to a memory metric.
+Select **Metric** in `report.html` to switch from speedup to a memory metric.
 Each cell reads **Akreon / reference**. For example, `0 / 64` in **Max heap
 requested (B)** means the probe saw no requested bytes for Akreon and 64
 for the reference. A dash means unmeasured. Zero only describes calls the
@@ -80,16 +148,15 @@ probe could observe.
 
 | View | What one cell measures |
 |---|---|
-| Allocation-free probes (%) | Percentage of sampled invocations with zero observed allocation requests |
-| Max allocation calls | Successful allocation and resize requests |
+| Max allocations | Successful allocation and resize requests |
 | Max heap requested (B) | Sum of request sizes, including the full new size of each successful resize |
-| Max free calls | Explicit releases of non-null pointers, excluding implicit releases inside a resize |
-| Median or max stack touched (B) | Estimated deepest stack write, including worker startup, runtime and return storage |
-| Object storage (B) | First-seed size of the selected operand or factor, excluding workspace |
+| Max stack touched (B) | Estimated deepest stack write, including worker startup, runtime and return storage |
+| Operand or factor storage (B) | First-seed storage for one matrix, vector or factor in memory. Excludes workspace and executable size. |
 
 Each maximum is the largest single-invocation reading across successful
 sampled seeds. The columns can reach their maxima on different seeds.
-The case table gives the paired sample count. In `summary.csv` the raw
+Hover for the paired sample count. The CSV also includes allocation-free
+percentages, explicit free counts and median stack usage. In `summary.csv` the raw
 counter names hold maxima. `measurements.csv` retains individual readings.
 
 **Keep the metrics separate.** Object storage can overlap stack or heap.
@@ -147,23 +214,59 @@ interfaces. Compare results on the same platform.
 
 ## Reading a run
 
-Open `report.html` to compare Akreon with external libraries and alternative
-Akreon implementations. Filter the grid by operation, reference,
-layout, precision or threads. Each column is a tested dimension. Hover for
-median times or select an operation to open the plots. A 2× speedup means
-Akreon took half the reference time.
+Open `report.html` in a browser with JavaScript enabled. The self-contained
+heatmap opens on dense double-precision results with all applicable libraries
+together. Change **Comparison** to see other comparisons. Each row identifies one
+operation, reference, structure and precision. Columns are matrix orders N.
 
-With `--baseline`, open `regression.html` for the change in Akreon latency
-between runs. Here −20% means 20% less time. Hover for both medians and the
-number of matched successful seeds. The benchmark configuration
-identifies the test setup. Both timings are Akreon, even for Eigen or LAPACK rows.
+| Comparison | What changes between the paired kernels |
+|---|---|
+| Dense | Dense Akreon against Eigen, OpenBLAS or LAPACK |
+| Structured | Banded, packed or block diagonal Akreon against matching BLAS/LAPACK storage |
+| Structured vs dense | Native Akreon storage against dense Akreon on identical coefficients, including arrowhead |
+| Sparse crossover (extended) | Dense Akreon against Eigen Sparse on irregular inputs |
+| Structured vs sparse (extended) | Arrowhead, banded or block diagonal Akreon against general Eigen Sparse storage |
+| RHS scaling (extended) | Batched Akreon solves against repeated Akreon column solves |
 
-Both grids shade faster results green and slower results orange. The neutral
-±5% band is a visual guide only. It does not measure statistical significance.
+The default suite matches library comparisons by operation and matrix
+structure. Algorithms can differ. In particular, structured LAPACK uses
+Cholesky where Akreon uses LDLᵀ. There is no matched arrowhead reference.
+Use `--extended` for comparisons that change storage strategy across libraries
+or vary RHS width. Numerical checks still run when these timings are disabled.
 
-`report.md` lists winning dimensions for every suite. The CSV files retain
-individual seed results and group summaries. `metadata.json` records the
-build, machine and run settings under `out/benchmarks/<UTC>/`.
+- **Performance.** Red favors the reference, teal favors Akreon. Speedup
+  uses a log₂ scale centered at 1×. Reciprocal ratios receive equal intensity,
+  saturating at ¼× and 4×. Median and P95 are in ns.
+- **Predictability.** Fixed P50 and P99
+  describe the first seed's 101 batch averages. The seed distribution in the
+  drill-down answers a different question about variation across inputs.
+- **Memory.** Select observed allocation calls, requested bytes, stack or
+  object footprint. Separate workspace size is unavailable.
+- **Accuracy.** Select numerical error or orthogonality to compare the two
+  implementations independently. A failure on any seed marks the entire cell failed.
+  Untimed checks also fail the run and appear in the report and threads.log.
+
+For latency and memory, cells show the two readings in order.
+Teal favors the first side (Akreon, compact storage or batched solves).
+Red favors the second side (the reference, dense storage or repeated columns).
+Color uses the same log₂ scale as speedup, dividing the second reading by
+the first. Equal values, including two zeros, are neutral. A single zero
+gets full color in favor of that side. Missing pairs have no color.
+Accuracy uses the same colors with one exception. If the two errors differ
+by at most one machine epsilon (2⁻²³ for float or 2⁻⁵² for double), the
+cell is neutral. This visual convention does not change the raw readings
+or the correctness threshold.
+Hover for counts and both timings. Select a cell for median
+scaling and the empirical latency percentiles across successful seeds.
+A dash indicates unsupported or unmeasured data. No speedup threshold is
+used to hide slower results.
+
+`report.md` separates external libraries, native storage benefits and optional
+studies. Each row names both sides. Its median gives each passing case one
+vote, using the median paired speedup across seeds for that case. `measurements.csv`
+retains raw identifiers for replay. `summary.csv` adds family, library,
+structure, study and RHS width. The run folder under `out/benchmarks/<UTC>/`
+also contains build and machine settings in `metadata.json`.
 
 ## Comparing runs
 
@@ -188,23 +291,27 @@ separately for context. Their ratio can give a different result.
 ## Coverage
 
 - Dot products use vectors. GEMV, GEMM and transpose products use row-major
-  matrices. Dense kernels run on full, arrowhead, bandwidth-two, four-wide
-  block diagonal and irregular sparse patterns. The sparse mask retains the
+  matrices. Dense arithmetic, QR, dense SPD factorizations and reused
+  solves are timed on full inputs. Their checks still exercise arrowhead,
+  bandwidth-two, four-wide block diagonal and irregular sparse patterns. The sparse mask retains the
   diagonal and approximately 10% of off-diagonal entries. At small sizes
-  some patterns coincide. Dense masks retain full storage and arithmetic.
+  some patterns coincide. Masked dense inputs retain full storage.
 - Starting at N=3, strictly diagonally dominant SPD systems exercise Cholesky,
   LDLᵀ and reuse of LDLᵀ factors for one RHS, two RHS and Rᵀ A⁻¹ R. Pivot
   policies may differ. LAPACK Cholesky includes the input-preserving copy.
-- `apply_1`, `apply_2`, `apply_4` and `apply_8` compare batched LDLᵀ apply
-  with repeated vector solves using the same factor and RHS. The
-  `structured_vs_columns` series uses packed storage for the dense pattern.
+- `--extended` adds the **RHS scaling** study at widths 1, 2, 4 and 8.
+  Select a cell to see the width curve for that N. Batched LDLᵀ apply and
+  repeated vector solves share a factor and RHS. Both strategies are checked
+  even without the flag. Dense storage runs on full inputs and structured
+  storage runs on packed, arrowhead, banded and block systems.
 - At multiples of four, native packed, banded, block and arrowhead kernels
   compete against dense Akreon on the same coefficients. These comparisons
   cover GEMV, LDLᵀ, both solves and Schur formation. Input layout assembly
   is excluded. Linalg has no general-purpose sparse backend.
 - Through N=16, each matrix pattern also exercises Householder QR, full SVD
   and symmetric eigenvectors on well-conditioned SPD matrices. QR times the
-  factorization alone. Akreon SVD uses the Gram matrix and complex vector
+  factorization alone on full inputs. SVD and eigen timings retain every
+  pattern because convergence can depend on the coefficients. Akreon SVD uses the Gram matrix and complex vector
   storage. Eigen uses Jacobi SVD and real storage. Symmetric eigen timings
   compare Akreon's general shifted QR with Eigen's self-adjoint solver. Results describe these
   implementations on this input family. They do not establish behavior for
@@ -213,13 +320,13 @@ separately for context. Their ratio can give a different result.
 ## Direct single-thread references
 
 Run `python3 benchmarks/run.py --sizes 4 16 64 256 --trials 5`.
-Filter report.html by backend or open the direct table in report.md.
+Filter report.html by comparison and reference.
 Each pair uses identical SPD coefficients and RHS values. Timings exclude
 layout conversion and symbolic setup. GEMV uses one vector. Factor measures
 numerical factorization. Solve, apply and Schur reuse factors for one RHS,
 two RHS and Rᵀ A⁻¹ R respectively.
 
-- `eigen_sparse` uses compressed column-major GEMV and SimplicialLDLT with
+- With `--extended`, `eigen_sparse` uses compressed column-major GEMV and SimplicialLDLT with
   default ordering. Analyze once per input and reuse the symbolic pattern
   for factorize. Arrow, banded and block use native Akreon storage at
   multiples of four. Irregular sparse uses dense Akreon at N ≥ 3.

@@ -1,5 +1,7 @@
 #pragma once
 #include "profile.hpp"
+#include "accuracy.hpp"
+#include <iomanip>
 #include <array>
 #include <algorithm>
 #include <chrono>
@@ -81,6 +83,7 @@ struct Trial {
   bool reference_first;
   bool first_seed;
   int threads;
+  bool extended;
   std::string_view layout = "dense";
   bool failed = false;
 
@@ -95,14 +98,32 @@ struct Trial {
    * @param[in] reference Reference kernel.
    * @param[in] error Numerical error checked before timing.
    * @param[in] akreon_bytes Akreon storage in bytes.
+   * @param[in] assess Untimed independent errors computed only for timed cases.
    * @param[in] reference_bytes Reference storage in bytes.
    */
   template <class A, class B>
   void pair(const char* op, const char* backend, A akreon, B reference,
-            double error, size_t akreon_bytes, size_t reference_bytes) {
+            double error, size_t akreon_bytes, size_t reference_bytes,
+            auto assess) {
     bool ok = std::isfinite(error) &&
               error <= 64 * N * std::numeric_limits<T>::epsilon();
     failed |= !ok;
+    // Keep numerical checks active even when the timing study is disabled.
+    const std::string_view comparison = backend;
+    const bool optional =
+        comparison.ends_with("_vs_columns") || comparison == "eigen_sparse";
+    const bool dense = comparison == "eigen" || comparison == "blas" ||
+                       comparison == "lapack" ||
+                       comparison == "dense_vs_columns";
+    const std::string_view operation = op;
+    const bool iterative = operation == "svd" || operation == "symmetric_eig";
+    if ((optional && !extended) || (dense && layout != "dense" && !iterative)) {
+      if (!ok)
+        std::cerr << "\nCheck failed: seed=" << seed << " N=" << N << " "
+                  << (sizeof(T) == 4 ? "float" : "double") << " " << layout
+                  << " " << backend << " " << op << " error=" << error;
+      return;
+    }
     double akreon_ns = 0, reference_ns = 0;
     if (memory_pass) {
       std::cout << seed << ',' << (sizeof(T) == 4 ? "float" : "double") << ','
@@ -114,6 +135,14 @@ struct Trial {
       } else std::cout << ",,,,,,,,";
       std::cout << '\n';
       return;
+    }
+    Accuracy errors{};
+    if (ok) {
+      errors = assess();
+      ok = std::isfinite(errors.left) && std::isfinite(errors.right) &&
+           std::isfinite(errors.left_orthogonality) &&
+           std::isfinite(errors.right_orthogonality);
+      failed |= !ok;
     }
     constexpr int jitter_samples = 101;
     std::array<double, jitter_samples> akreon_samples{}, reference_samples{};
@@ -147,6 +176,16 @@ struct Trial {
                 << akreon_samples.back() << ',' << reference_samples[95] << ','
                 << reference_samples[99] << ',' << reference_samples.back();
     } else std::cout << ",,,,,,,,";
+    if (ok) {
+      std::cout << std::setprecision(17) << ',' << errors.left << ','
+                << errors.right;
+      if (operation == "svd" || operation == "symmetric_eig" ||
+          operation == "qr")
+        std::cout << ',' << errors.left_orthogonality << ','
+                  << errors.right_orthogonality;
+      else std::cout << ",,";
+      std::cout << std::setprecision(6);
+    } else std::cout << ",,,,";
     std::cout << '\n';
   }
 };

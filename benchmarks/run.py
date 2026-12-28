@@ -13,14 +13,15 @@ import statistics
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from report import is_internal_comparison, render, render_regression
+from cases import CLASSIFICATION, KEYS, classify, is_internal_comparison
+from report import render, render_regression
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BUILD = ROOT / "out/benchmark-build"
 TIMING_FIELDS = "seed scalar n operation comparison akreon_ns reference_ns error akreon_bytes reference_bytes ok layout threads".split()
-KEYS = TIMING_FIELDS[1:5] + ["layout", "threads"]
 PROBES = "batch reference_batch jitter_p95 jitter_p99 jitter_max reference_p95 reference_p99 reference_max".split()
-TIMING_FIELDS += PROBES
+ACCURACY = "numerical_error reference_numerical_error orthogonality reference_orthogonality".split()
+TIMING_FIELDS += PROBES + ACCURACY
 COUNTERS = "stack_bytes allocation_calls requested_bytes free_calls".split()
 SIDES = ("", "reference_")
 MEMORY = [side + field for side in SIDES for field in COUNTERS]
@@ -89,6 +90,7 @@ def summarize(folder):
             + "median_ns p95_ns reference_median_ns speedup wins valid failed max_error akreon_bytes reference_bytes".split()
             + ["fixed_median", "reference_fixed_median"]
             + PROBES + MEMORY_STATS
+            + "reference_p95_ns tail_pct reference_tail_pct".split() + CLASSIFICATION + ACCURACY
         )
         for key, rows in groups.items():
             good = [r for r in rows if r["ok"] == "1"]
@@ -113,6 +115,13 @@ def summarize(folder):
                 else [""] * 4
             )
             memory = memory_stats(good)
+            fixed = next((r for r in good if r.get("batch")), {})
+
+            def spread(p99, time):
+                if fixed.get(p99):
+                    return 100 * (float(fixed[p99]) / float(fixed[time]) - 1)
+                return ""
+
             writer.writerow(
                 [
                     *key,
@@ -123,16 +132,21 @@ def summarize(folder):
                     max((float(r["error"]) for r in good), default=""),
                     rows[0]["akreon_bytes"],
                     rows[0]["reference_bytes"],
-                    rows[0]["akreon_ns"] if rows[0].get("batch") else "",
-                    rows[0]["reference_ns"] if rows[0].get("batch") else "",
-                    *(rows[0].get(k, "") for k in PROBES),
+                    fixed.get("akreon_ns", ""),
+                    fixed.get("reference_ns", ""),
+                    *(fixed.get(k, "") for k in PROBES),
                     *(memory.get(k, "") for k in MEMORY_STATS),
+                    sorted(b)[math.ceil(0.95 * len(b)) - 1] if b else "",
+                    spread("jitter_p99", "akreon_ns"),
+                    spread("reference_p99", "reference_ns"),
+                    *classify(rows[0]["operation"], rows[0]["comparison"], rows[0]["layout"]),
+                    *(max((float(r[k]) for r in good if r.get(k)), default="") for k in ACCURACY),
                 ]
             )
     return failures, len(groups), allocation_failures
 
 
-def expected_benchmark_cases(sizes, blas):
+def expected_benchmark_cases(sizes, blas, extended=False):
     """Yield benchmark cases that must produce exactly one measurement per seed."""
     for n in sizes:
         for scalar in ("float", "double"):
@@ -141,28 +155,31 @@ def expected_benchmark_cases(sizes, blas):
                 def group(op, backend="eigen"):
                     return scalar, str(n), op, backend, layout, "1"
 
-                for op in ("dot", "gemv", "gemm", "transpose_product"):
-                    if layout != "dense" and op == "dot":
-                        continue
-                    yield group(op)
-                    if blas:
-                        yield group(op, "blas")
-                if n <= 16:
-                    for op in ("qr", "svd", "symmetric_eig"):
+                if layout == "dense":
+                    for op in ("dot", "gemv", "gemm", "transpose_product"):
                         yield group(op)
-                for width in (1, 2, 4, 8):
+                        if blas:
+                            yield group(op, "blas")
+                    if n <= 16:
+                        yield group("qr")
                     if n >= 3:
-                        yield group(f"apply_{width}", "dense_vs_columns")
-                    if n % 4 == 0 and layout != "sparse":
-                        yield group(f"apply_{width}", "structured_vs_columns")
-                if n >= 3:
-                    for op in ("ldlt", "apply", "solve", "cholesky", "schur"):
+                        for op in ("ldlt", "apply", "solve", "cholesky", "schur"):
+                            yield group(op)
+                        if blas:
+                            yield group("cholesky", "lapack")
+                if n <= 16:
+                    for op in ("svd", "symmetric_eig"):
                         yield group(op)
-                    if blas:
-                        yield group("cholesky", "lapack")
+                if extended:
+                    for width in (1, 2, 4, 8):
+                        if n >= 3 and layout == "dense":
+                            yield group(f"apply_{width}", "dense_vs_columns")
+                        if n % 4 == 0 and layout != "sparse":
+                            yield group(f"apply_{width}", "structured_vs_columns")
                 for op in ("gemv", "factor", "apply", "solve", "schur"):
-                    if (layout == "sparse" and n >= 3) or (
-                        n % 4 == 0 and layout in ("banded", "block", "arrow")
+                    if extended and (
+                        (layout == "sparse" and n >= 3)
+                        or (n % 4 == 0 and layout in ("banded", "block", "arrow"))
                     ):
                         yield group(op, "eigen_sparse")
                     if (
@@ -188,6 +205,11 @@ def validate(rows, groups, seeds):
     """Reject incomplete or duplicated measurements, even if timings look valid."""
     counts = defaultdict(Counter)
     for row in rows:
+        if row.get("ok") == "1":
+            spectral = row["operation"] in ("qr", "svd", "symmetric_eig")
+            for field in ACCURACY if spectral else ACCURACY[:2]:
+                if not row.get(field) or not 0 <= float(row[field]) < math.inf:
+                    raise ValueError(f"Missing or invalid {field} for {row['operation']}")
         counts[tuple(row[k] for k in KEYS)][int(row["seed"])] += 1
     expected = Counter(seeds)
     if set(groups) != counts.keys() or any(v != expected for v in counts.values()):
@@ -260,6 +282,8 @@ def compare(folder, baseline):
 def parse_args(argv=None):
     """Resolve timing and memory trial counts before building any kernels."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--extended", action="store_true",
+                        help="Also time Eigen Sparse comparisons and RHS scaling")
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--trials", type=int)
@@ -322,6 +346,7 @@ def main():
         raise SystemExit(config.returncode)
     sizes = [int(n) for n in (BUILD / "benchmarks/sizes.txt").read_text().split(";")]
     subprocess.run(["cmake", "--build", BUILD, "-j2"], check=True)
+    subprocess.run([BUILD / "benchmarks/bench_accuracy_test"], check=True)
     probe_control = json.loads(capture(BUILD / "benchmarks/bench_profile_test"))
     print(probe_control)
     soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
@@ -345,6 +370,7 @@ def main():
                 "dpkg-query", "-W", "libopenblas*", "liblapacke*"
             )
     meta = dict(
+        extended=args.extended,
         versions=versions,
         threads=[1],
         probe_control=probe_control,
@@ -367,6 +393,7 @@ def main():
     (folder / "metadata.json").write_text(json.dumps(meta, indent=2))
     print(folder, flush=True)
     bad_exit = False
+    checks = []
     env = dict(os.environ, OPENBLAS_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
     with (folder / "measurements.csv").open("w", newline="") as out:
         writer = csv.DictWriter(out, fieldnames=FIELDS)
@@ -375,10 +402,13 @@ def main():
             outputs = []
             for program, count in (("bench", trials), ("memory", args.memory_trials)):
                 result = subprocess.run(
-                    [BUILD / f"benchmarks/{program}_{n}", str(args.seed), str(count), "1"],
+                    [BUILD / f"benchmarks/{program}_{n}", str(args.seed), str(count), "1",
+                     *(["--extended"] if args.extended else [])],
                     capture_output=True, text=True, env=env,
                 )
                 message = f"{program} N={n} {result.stderr.strip()}"
+                checks.extend(line for line in result.stderr.splitlines()
+                              if line.startswith("Check failed:") and program == "bench")
                 print(message, flush=True)
                 with (folder / "threads.log").open("a") as log:
                     print(message, file=log)
@@ -391,11 +421,11 @@ def main():
     with (folder / "measurements.csv").open() as source:
         validate(
             csv.DictReader(source),
-            expected_benchmark_cases(sizes, not args.no_blas),
+            expected_benchmark_cases(sizes, not args.no_blas, args.extended),
             range(args.seed, args.seed + trials),
         )
     failures, groups, allocation_failures = summarize(folder)
-    render(folder, meta, failures, groups, allocation_failures)
+    render(folder, meta, failures, groups, allocation_failures, checks)
     if args.baseline:
         compare(folder, args.baseline)
     if bad_exit or failures or allocation_failures or not groups:

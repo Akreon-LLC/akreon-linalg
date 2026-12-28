@@ -76,10 +76,14 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/sizes.txt" "${BENCH_SIZES}\n")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/build-info.txt"
   "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} ${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_RELEASE}\nIPO ${BENCH_LTO}\nEigen ${Eigen3_VERSION}\nBLAS ${platform_blas}\n")
 
+add_executable(bench_accuracy_test src/accuracy_test.cpp)
+target_compile_features(bench_accuracy_test PRIVATE cxx_std_26)
+
 add_executable(bench_profile_test src/profile_test.cpp src/profile.cpp)
 target_link_libraries(bench_profile_test PRIVATE Akreon::Linalg Threads::Threads bench_allocator)
 target_compile_definitions(bench_profile_test PRIVATE DIMENSION=4 BENCH_PROFILE)
 if(BUILD_FUNCTIONAL_TESTS)
+  add_test(NAME bench_accuracy_test COMMAND bench_accuracy_test)
   add_test(NAME bench_profile_test COMMAND bench_profile_test)
   if(TARGET bench_8)
     # Two independent blocks also exercise the multi-RHS LAPACK stride.
