@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -146,7 +147,7 @@ struct LDL : SymmetricOperator<Mat> {
   }
 
   /**
-   * @brief Solve A X = Y one column at a time.
+   * @brief Solve A X = Y, processing multiple right-hand sides together.
    *
    * Each column follows the same validity and event rules as solve().
    * INDEFINITE_FACTORIZATION leaves the solution usable.
@@ -170,6 +171,12 @@ struct LDL : SymmetricOperator<Mat> {
       if (!this->is_valid())
         return std::tuple(A_inv_Y, NumericalEvent::FACTORIZATION_FAILED);
     }
+    if constexpr (YCols >= 2) {
+      if (this->is_valid() && solve_columns(Y, A_inv_Y))
+        return std::tuple(A_inv_Y, success_event());
+      // Retry exceptional corrections through solve_row's alternate order.
+      A_inv_Y = {};
+    }
     for (std::size_t i = 0; i < YCols; ++i) {
       const auto y_col = get_col(Y, i);
       const auto [res, event] = solve(y_col);
@@ -186,6 +193,48 @@ struct LDL : SymmetricOperator<Mat> {
   }
 
 private:
+  /**
+   * @brief Solve A X = B by applying each factor row to all columns.
+   *
+   * Preserve the reduction order within each column. If the result is
+   * nonfinite, apply() discards it and retries each column separately.
+   *
+   * @tparam MatIn Right-hand-side matrix type.
+   * @tparam K Number of right-hand sides.
+   * @param[in] B Matrix of shape N x K in the original row order.
+   * @param[out] X Solution in the original row order, usable only on success.
+   * @return True if every solution entry is finite.
+   */
+  template <MatrixContainer MatIn, std::size_t K>
+  constexpr bool solve_columns(const MatIn& B, Matrix<T, N, K>& X) const {
+    auto row = [&]<bool Forward>(std::size_t i) {
+      std::array<T, K> correction{};
+      auto subtract = [&](std::size_t j, T coefficient) {
+        for (std::size_t c = 0; c < K; ++c)
+          correction[c] -= coefficient * X(permutation(j), c);
+      };
+      if constexpr (Forward) {
+        for (auto j = first_column(i); j < i; ++j)
+          subtract(j, factor_entry(i, j));
+      } else {
+        for (auto j = next_row(i, i); j < SymmetricBase::N; j = next_row(i, j))
+          subtract(j, factor_entry(j, i));
+      }
+      const auto r = permutation(i);
+      for (std::size_t c = 0; c < K; ++c)
+        X(r, c) = (Forward ? static_cast<T>(B(r, c)) : X(r, c)) + correction[c];
+    };
+    for (std::size_t i = 0; i < N; ++i) row.template operator()<true>(i);
+    for (std::size_t i = 0; i < N; ++i) {
+      const auto pivot = factor_entry(i, i);
+      for (std::size_t c = 0; c < K; ++c) X(permutation(i), c) /= pivot;
+    }
+    for (std::size_t i = N; i-- > 0;) row.template operator()<false>(i);
+    for (auto value : X)
+      if (!std::isfinite(value)) return false;
+    return true;
+  }
+
   /// Report mixed pivot signs only after all solution entries are finite.
   constexpr NumericalEvent success_event() const {
     return this->is_ind() ? NumericalEvent::INDEFINITE_FACTORIZATION
@@ -229,11 +278,16 @@ private:
     return diagonal;
   }
 
-  /// Accept finite, nonzero pivots with |d| >= tol. A zero tolerance still
-  /// excludes zero because each multiplier divides by its column's pivot.
-  constexpr bool valid_pivot(T d) const {
+  /**
+   * @brief Check a diagonal pivot before using it as a divisor.
+   *
+   * @param[in] d Candidate diagonal entry of D.
+   * @param[in] tol Minimum accepted absolute pivot magnitude.
+   * @return True if d is finite, nonzero and has magnitude at least tol.
+   */
+  static constexpr bool valid_pivot(T d, T tol) {
     const auto magnitude = constexpr_abs(d);
-    return d != T{} && magnitude >= config.tol &&
+    return d != T{} && magnitude >= tol &&
            magnitude <= std::numeric_limits<T>::max();
   }
 
@@ -245,17 +299,17 @@ private:
    * L(r,j) d L(i,j) from the trailing entry (r,i). Visiting only r >= i
    * updates each symmetric pair once and preserves the storage pattern.
    *
-   * @param[in] a Symmetric input in original order.
+   * @param[in] A Symmetric input in original order.
    * @return False for a zero, nonfinite or below-tolerance pivot magnitude.
    */
-  constexpr bool factor_structured(const Input& a) {
-    factors = a;
+  constexpr bool factor_structured(const Input& A) {
+    factors = A;
     auto entry = [&](std::size_t i, std::size_t j) -> T& {
       return factors.ref(permutation(i), permutation(j));
     };
     for (std::size_t j = 0; j < N; ++j) {
       const T d = entry(j, j);
-      if (!valid_pivot(d)) return false;
+      if (!valid_pivot(d, config.tol)) return false;
       for (auto i = next_row(j, j); i < N; i = next_row(j, i)) entry(i, j) /= d;
       for (auto i = next_row(j, j); i < N; i = next_row(j, i)) {
         const auto v = d * entry(i, j);
@@ -272,12 +326,12 @@ private:
    * Accepted pivots already passed the magnitude test, so classify their
    * signs exactly, including pivots at the tolerance boundary.
    *
-   * @param[in] a Symmetric input in original order.
+   * @param[in] A Symmetric input in original order.
    */
-  constexpr void factor(const Input& a) {
+  constexpr void factor(const Input& A) {
     if constexpr (structured) {
-      if (!factor_structured(a)) return;
-    } else if (!factor_dense(a)) return;
+      if (!factor_structured(A)) return;
+    } else if (!factor_dense(A)) return;
     this->compute_definiteness(pivots(), ScalarT{});
   }
 
@@ -288,46 +342,27 @@ private:
    * @return True if all pivot checks pass.
    */
   constexpr bool factor_dense(Input A) {
-    auto ldl_t = [&A,
-                  &ldl = *this]<std::size_t j = 0>(this auto&& self) -> bool {
-      // Advance one column at a time until L and D are complete.
-      if constexpr (j >= SymmetricBase::N) return true;
+    auto update =
+        [&A, tol = config.tol]<std::size_t j = 0>(this auto&& self) -> bool {
+      std::array<T, j> v{};
+      // Reuse v[k] = L(j,k) D(k,k) for the pivot and every entry below it.
+      for (std::size_t k = 0; k < j; ++k) v[k] = A(j, k) * A(k, k);
+      auto correction = [&](std::size_t i) {
+        T sum{};
+        for (std::size_t k = 0; k < j; ++k) sum += A(i, k) * v[k];
+        return sum;
+      };
+      A(j, j) -= correction(j);
+      if (!valid_pivot(A(j, j), tol)) return false;
+      if constexpr (j + 1 == SymmetricBase::N) return true;
       else {
-        // The first pivot has no contributions from earlier columns.
-        constexpr std::size_t next = j + 1;
-        if constexpr (j == 0) {
-          if (!ldl.valid_pivot(A(0, 0))) return false;
-
-          const auto A_col = get_block<next, SymmetricBase::N, 0, next>(A);
-          const auto col_up = (T(1) / A(0, 0)) * A_col;
-
-          A = set_block<next, SymmetricBase::N, 0, next>(A, col_up);
-        } else {
-          // Form v_k = L(j,k)*D(k,k) and d_j = A(j,j) - L(j,:)*v.
-          Vector<T, j> v{};
-          for (std::size_t k = 0; k < j; ++k) v(k) = A(j, k) * A(k, k);
-
-          const auto A_row = get_block<j, next, 0, j>(A);
-          A(j, j) = A(j, j) - (A_row * v)(0);
-
-          if (!ldl.valid_pivot(A(j, j))) return false;
-
-          if constexpr (next < SymmetricBase::N) {
-            const auto A_col = get_block<next, SymmetricBase::N, j, next>(A);
-            const auto A_blk = get_block<next, SymmetricBase::N, 0, j>(A);
-
-            // Remove prior-column contributions, then divide by the new pivot.
-            const auto col_up =
-                T(1) / A(j, j) * (A_col - as_col_vector(A_blk * v));
-
-            A = set_block<next, SymmetricBase::N, j, next>(A, col_up);
-          }
-        }
-        return self.template operator()<next>();
+        const T scale = T(1) / A(j, j);
+        for (std::size_t i = j + 1; i < SymmetricBase::N; ++i)
+          A(i, j) = scale * (A(i, j) - correction(i));
+        return self.template operator()<j + 1>();
       }
     };
-
-    if (!ldl_t()) return false;
+    if (!update()) return false;
 
     factors = get_lower_triangle_with_diag(A);
     return true;

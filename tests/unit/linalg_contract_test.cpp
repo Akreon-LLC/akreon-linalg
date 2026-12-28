@@ -195,15 +195,14 @@ TEST_CASE("linalg compile-time contracts", "[linalg][contracts]") {
 } // namespace
 
 TEST_CASE("coordinate maps round trip", "[linalg][contracts][space]") {
-  constexpr RectangularMatrix matrix{linalg::Vector{1.0, 2.0, 3.0},
-                                     linalg::Vector{4.0, 5.0, 6.0}};
-  constexpr auto coordinate = linalg::coordinates<MatrixCoordinates>(matrix);
+  constexpr auto Mat = linalg::mat_traits<RectangularMatrix>{};
+  constexpr auto A = Mat(1.0, 2.0, 3.0, 4.0, 5.0, 6.0);
+  constexpr auto coordinate = linalg::coordinates<MatrixCoordinates>(A);
   STATIC_REQUIRE(coordinate == linalg::Vector{1.0, 2.0, 3.0, 4.0, 5.0, 6.0});
-  STATIC_REQUIRE(linalg::from_coordinates<MatrixCoordinates>(coordinate) ==
-                 matrix);
+  STATIC_REQUIRE(linalg::from_coordinates<MatrixCoordinates>(coordinate) == A);
 
-  constexpr linalg::Matrix<double, 2, 2> symmetric{linalg::Vector{2.0, 1.0},
-                                                   linalg::Vector{1.0, 2.0}};
+  constexpr auto Mat22 = linalg::mat_traits<linalg::Matrixd<2, 2>>{};
+  constexpr auto symmetric = Mat22(2.0, 1.0, 1.0, 2.0);
   constexpr linalg::space_element_t<SymmetricCoordinates> element{symmetric};
   constexpr auto svec = linalg::coordinates<SymmetricCoordinates>(element);
   STATIC_REQUIRE(svec(0) == 2.0);
@@ -268,9 +267,9 @@ TEST_CASE("L2 preserves representable norms at extreme magnitudes",
 
 TEST_CASE("matrix operator traits preserve domain and codomain",
           "[linalg][contracts][operator]") {
-  constexpr RectangularMatrix matrix{linalg::Vector{1.0, 2.0, 3.0},
-                                     linalg::Vector{4.0, 5.0, 6.0}};
+  constexpr auto Mat = linalg::mat_traits<RectangularMatrix>{};
+  constexpr auto A = Mat(1.0, 2.0, 3.0, 4.0, 5.0, 6.0);
   constexpr linalg::Vector<double, 3> value{1.0, 0.0, -1.0};
-  STATIC_REQUIRE(linalg::apply(matrix, value) ==
+  STATIC_REQUIRE(linalg::apply(A, value) ==
                  linalg::Vector<double, 2>{-2.0, -2.0});
 }

@@ -16,6 +16,50 @@
 using namespace linalg;
 using namespace unit_test;
 
+TEST_CASE("Large rectangular products preserve row strides") {
+  Matrix<double, 64, 65> A{};
+  Matrix<double, 65, 66> B{};
+  for (std::size_t i = 0; i < 64; ++i) A(i, i + 1) = 2;
+  for (std::size_t i = 0; i < 65; ++i)
+    for (std::size_t j = 0; j < 66; ++j) B(i, j) = 100 * i + j;
+  const auto C = A * B;
+  for (std::size_t i = 0; i < 64; ++i)
+    for (std::size_t j = 0; j < 66; ++j) REQUIRE(C(i, j) == 2 * B(i + 1, j));
+}
+
+TEST_CASE(
+    "Adjoint product conjugates the left matrix and transposes its shape") {
+  using C = std::complex<double>;
+  constexpr auto MatA = mat_traits<Matrixcd<3, 2>>{};
+  constexpr auto MatB = mat_traits<Matrixcd<3, 1>>{};
+  constexpr auto A = MatA(0., 0., C{1, 2}, 0., 0., C{-2, 3});
+  constexpr auto B = MatB(0., C{2, 1}, C{1, -1});
+
+  STATIC_REQUIRE(
+      all_equal(linalg::adjoint_product(A, B), conjugate_transpose(A) * B));
+}
+
+TEST_CASE(
+    "Real adjoint product accepts rectangular matrices with equal row counts") {
+  constexpr auto MatA = mat_traits<Matrixd<2, 3>>{};
+  constexpr auto MatB = mat_traits<Matrixd<2, 1>>{};
+  constexpr auto A = MatA(1., 2., 3., 4., 5., 6.);
+  constexpr auto B = MatB(2., -1.);
+
+  STATIC_REQUIRE(all_equal(linalg::adjoint_product(A, B), transpose(A) * B));
+}
+
+TEST_CASE(
+    "Adjoint product preserves both columns of a rectangular right operand") {
+  constexpr auto MatA = mat_traits<Matrixd<2, 7>>{};
+  constexpr auto MatB = mat_traits<Matrixd<2, 2>>{};
+  constexpr auto A =
+      MatA(1., 2., 3., 4., 5., 6., 7., 7., 6., 5., 4., 3., 2., 1.);
+  constexpr auto B = MatB(2., -1., 0., 3.);
+
+  STATIC_REQUIRE(all_equal(linalg::adjoint_product(A, B), transpose(A) * B));
+}
+
 TEST_CASE(
     "Field accepts floating-point and complex scalars and rejects integers",
     "[field]") {
@@ -197,8 +241,8 @@ TEST_CASE("Vector and matrix arithmetic preserve values and shapes",
     STATIC_REQUIRE(B_B_inv == Matrixd<2, 2>{});
 
     // (dakre) this case acts like true inverse where Z is unique
-    constexpr auto Z =
-        Matrixd<2, 2>{Vectord<2>{1.0, 2.0}, Vectord<2>{3.0, 4.0}};
+    constexpr auto Mat = mat_traits<Matrixd<2, 2>>{};
+    constexpr auto Z = Mat(1.0, 2.0, 3.0, 4.0);
     constexpr auto Z_inv_res = MatrixInverse<decltype(Z)>()(Z);
     constexpr auto Z_inv = std::get<0>(Z_inv_res);
     constexpr auto Z_inv_event = std::get<1>(Z_inv_res);
@@ -206,20 +250,19 @@ TEST_CASE("Vector and matrix arithmetic preserve values and shapes",
     constexpr auto Z_Z_inv = Z * Z_inv;
     STATIC_REQUIRE(all_equal(Z_Z_inv, make_identity<double, 2>()));
 
-    constexpr auto S =
-        Matrixd<2, 2>{Vectord<2>{4.0, 2.0}, Vectord<2>{2.0, 3.0}};
+    constexpr auto S = Mat(4.0, 2.0, 2.0, 3.0);
     constexpr auto S_inv_res = SymmetricMatrixInverse<decltype(S)>()(S);
     constexpr auto S_inv = std::get<0>(S_inv_res);
     constexpr auto S_inv_event = std::get<1>(S_inv_res);
     STATIC_REQUIRE(S_inv_event == linalg::NumericalEvent::NONE);
-    constexpr auto S_inv_exp =
-        Matrixd<2, 2>{Vectord<2>{0.375, -0.25}, Vectord<2>{-0.25, 0.5}};
+    constexpr auto S_inv_exp = Mat(0.375, -0.25, -0.25, 0.5);
     STATIC_REQUIRE(all_equal(S_inv, S_inv_exp));
     STATIC_REQUIRE(all_equal(S * S_inv, make_identity<double, 2>()));
     STATIC_REQUIRE(all_equal(S_inv * S, make_identity<double, 2>()));
     STATIC_REQUIRE(all_equal(S_inv, transpose(S_inv)));
 
-    constexpr auto S_1x1 = Matrixd<1, 1>{Vectord<1>{4.0}};
+    constexpr auto Mat11 = mat_traits<Matrixd<1, 1>>{};
+    constexpr auto S_1x1 = Mat11(4.0);
     constexpr auto S_1x1_inv_res =
         SymmetricMatrixInverse<decltype(S_1x1)>()(S_1x1);
     constexpr auto S_1x1_inv = std::get<0>(S_1x1_inv_res);
@@ -227,15 +270,14 @@ TEST_CASE("Vector and matrix arithmetic preserve values and shapes",
     STATIC_REQUIRE(S_1x1_inv_event == linalg::NumericalEvent::NONE);
     STATIC_REQUIRE(S_1x1_inv(0, 0) == 0.25);
 
-    constexpr auto S_1x1_zero = Matrixd<1, 1>{Vectord<1>{0.0}};
+    constexpr auto S_1x1_zero = Mat11(0.0);
     constexpr auto S_1x1_zero_inv_res =
         SymmetricMatrixInverse<decltype(S_1x1_zero)>()(S_1x1_zero);
     constexpr auto S_1x1_zero_inv_event = std::get<1>(S_1x1_zero_inv_res);
     STATIC_REQUIRE(S_1x1_zero_inv_event ==
                    linalg::NumericalEvent::FACTORIZATION_FAILED);
 
-    constexpr auto S_singular =
-        Matrixd<2, 2>{Vectord<2>{1.0, 0.0}, Vectord<2>{0.0, 0.0}};
+    constexpr auto S_singular = Mat(1.0, 0.0, 0.0, 0.0);
     constexpr auto S_singular_inv_res =
         SymmetricMatrixInverse<decltype(S_singular)>()(S_singular);
     constexpr auto S_singular_inv_event = std::get<1>(S_singular_inv_res);
@@ -245,8 +287,7 @@ TEST_CASE("Vector and matrix arithmetic preserve values and shapes",
     constexpr auto B_11 = get_block<0, 1, 0, 1>(B);
     STATIC_REQUIRE(B_11(0, 0) == 1.0);
 
-    constexpr auto B_new =
-        set_block<0, 1, 0, 1>(B, Matrix<double, 1, 1>{Vector<double, 1>{-2.0}});
+    constexpr auto B_new = set_block<0, 1, 0, 1>(B, Mat11(-2.0));
     STATIC_REQUIRE(B_new(0, 0) == -2.0);
     STATIC_REQUIRE(B_new(0, 1) == 2.0);
     STATIC_REQUIRE(B_new(1, 0) == 1.0);
@@ -292,9 +333,10 @@ TEST_CASE("Vector and matrix arithmetic preserve values and shapes",
     constexpr auto BT = transpose(B);
     STATIC_REQUIRE(rows_equal_cols(BT, B));
 
-    constexpr auto G = Matrixd<1, 3>{Vectord<3>{1.0, 2.0, 3.0}};
-    constexpr auto H =
-        Matrixd<3, 1>{Vectord<1>{1.0}, Vectord<1>{2.0}, Vectord<1>{3.0}};
+    constexpr auto Mat13 = mat_traits<Matrixd<1, 3>>{};
+    constexpr auto G = Mat13(1.0, 2.0, 3.0);
+    constexpr auto Mat31 = mat_traits<Matrixd<3, 1>>{};
+    constexpr auto H = Mat31(1.0, 2.0, 3.0);
 
     constexpr auto GT = transpose(G);
     constexpr auto HT = transpose(H);
@@ -327,9 +369,9 @@ TEST_CASE("Vector and matrix arithmetic preserve values and shapes",
     constexpr auto I = make_identity<double, 3>();
     constexpr auto I_diag = get_diag(I);
     STATIC_REQUIRE(I_diag == Vectord<3>{1.0, 1.0, 1.0});
-    constexpr auto off_diag = I - make_diag(I_diag);
+    constexpr auto OffDiag = I - make_diag(I_diag);
     constexpr auto Zeros = make_zeros<double, 3, 3>();
-    STATIC_REQUIRE(all_equal(off_diag, Zeros));
+    STATIC_REQUIRE(all_equal(OffDiag, Zeros));
 
     STATIC_REQUIRE(I * I == I);
 
@@ -397,10 +439,8 @@ TEST_CASE("Householder vectors", "[householder]") {
 }
 
 TEST_CASE("Hessenberg matrices", "[hessenberg]") {
-  constexpr auto a = Vectord<3>{1.0, 2.0, 3.0};
-  constexpr auto b = Vectord<3>{4.0, 5.0, 6.0};
-  constexpr auto c = Vectord<3>{7.0, 8.0, 9.0};
-  constexpr auto A = Matrixd<3, 3>{a, b, c};
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  constexpr auto A = Mat(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0);
   constexpr auto H_mat = Hessenberg(A);
   constexpr auto H = H_mat.H();
   constexpr auto beta = H_mat.beta;
@@ -427,8 +467,8 @@ TEST_CASE("Hessenberg matrices", "[hessenberg]") {
 
 TEST_CASE("S^n via QR factorization", "[symmetric_matrices]") {
   SECTION("Positive Definite Matrices") {
-    constexpr auto A =
-        Matrixd<2, 2>{Vectord<2>{2.0, 1.0}, Vectord<2>{1.0, 2.0}};
+    constexpr auto Mat = mat_traits<Matrixd<2, 2>>{};
+    constexpr auto A = Mat(2.0, 1.0, 1.0, 2.0);
     constexpr auto A_smat = SymmetricMatrix(A);
     STATIC_REQUIRE(A_smat.type == SymmetricOperatorType::PD);
     STATIC_REQUIRE(A(0, 0) == A_smat(0, 0));
@@ -436,8 +476,7 @@ TEST_CASE("S^n via QR factorization", "[symmetric_matrices]") {
     STATIC_REQUIRE(A(1, 0) == A_smat(1, 0));
     STATIC_REQUIRE(A(1, 1) == A_smat(1, 1));
 
-    constexpr auto B =
-        Matrixd<2, 2>{Vectord<2>{4.0, -1.0}, Vectord<2>{-1.0, 3.0}};
+    constexpr auto B = Mat(4.0, -1.0, -1.0, 3.0);
     constexpr auto B_smat = SymmetricMatrix(B);
     STATIC_REQUIRE(B_smat.type == SymmetricOperatorType::PD);
 
@@ -448,8 +487,7 @@ TEST_CASE("S^n via QR factorization", "[symmetric_matrices]") {
     constexpr auto I2 = linalg::make_smat<3>(linalg::get_svec(I_smat));
     STATIC_REQUIRE(linalg::all_equal(I, I2));
 
-    constexpr Matrix<double, 2, 2> C{Vectord<2>{1.0, 1.0},
-                                     Vectord<2>{1.0, 1.0}};
+    constexpr auto C = Mat(1.0, 1.0, 1.0, 1.0);
     constexpr auto C_smat = SymmetricMatrix(C);
     STATIC_REQUIRE(C_smat.type == SymmetricOperatorType::PSD);
   }
@@ -483,8 +521,8 @@ TEST_CASE("S^n via QR factorization", "[symmetric_matrices]") {
   }
 
   SECTION("Invalid matrix") {
-    constexpr auto A =
-        Matrix<double, 2, 2>{Vectord<2>{1.0, 2.0}, Vectord<2>{3.0, 4.0}};
+    constexpr auto Mat = mat_traits<Matrixd<2, 2>>{};
+    constexpr auto A = Mat(1.0, 2.0, 3.0, 4.0);
     constexpr auto A_smat = SymmetricMatrix(A);
     STATIC_REQUIRE(A_smat.type == SymmetricOperatorType::INV);
   }
@@ -492,15 +530,13 @@ TEST_CASE("S^n via QR factorization", "[symmetric_matrices]") {
 
 TEST_CASE("Matrix square root", "[matrix_sqrt]") {
   SECTION("2x2 diagonal") {
-    constexpr auto A =
-        Matrixd<2, 2>{Vectord<2>{4.0, 0.0}, Vectord<2>{0.0, 9.0}};
+    constexpr auto Mat = mat_traits<Matrixd<2, 2>>{};
+    constexpr auto A = Mat(4.0, 0.0, 0.0, 9.0);
     constexpr auto A_sqrt_res = MatrixSqrt<decltype(A)>()(A);
     constexpr auto A_sqrt = std::get<0>(A_sqrt_res);
     constexpr auto A_inv_sqrt = std::get<1>(A_sqrt_res);
-    constexpr auto A_sqrt_exp =
-        Matrixd<2, 2>{Vectord<2>{2.0, 0.0}, Vectord<2>{0.0, 3.0}};
-    constexpr auto A_inv_sqrt_exp =
-        Matrixd<2, 2>{Vectord<2>{0.5, 0.0}, Vectord<2>{0.0, 1.0 / 3.0}};
+    constexpr auto A_sqrt_exp = Mat(2.0, 0.0, 0.0, 3.0);
+    constexpr auto A_inv_sqrt_exp = Mat(0.5, 0.0, 0.0, 1.0 / 3.0);
 
     STATIC_REQUIRE(all_equal(A_sqrt, A_sqrt_exp, 1e-5));
     STATIC_REQUIRE(all_equal(A_inv_sqrt, A_inv_sqrt_exp, 1e-5));
@@ -589,11 +625,8 @@ TEST_CASE("Matrix square root", "[matrix_sqrt]") {
 }
 
 TEST_CASE("svec/smat preserve symmetric geometry", "[symmetric_matrices]") {
-  constexpr auto A = Matrixd<3, 3>{
-      Vectord<3>{2.0, -1.0, 3.0},
-      Vectord<3>{-1.0, 4.0, 0.5},
-      Vectord<3>{3.0, 0.5, 5.0},
-  };
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  constexpr auto A = Mat(2.0, -1.0, 3.0, -1.0, 4.0, 0.5, 3.0, 0.5, 5.0);
 
   constexpr auto svec = get_svec(A);
   constexpr auto A_roundtrip = make_smat<3>(svec);
@@ -716,9 +749,9 @@ TEST_CASE("LDL^T Factorization") {
     constexpr auto ldl = LDL(A);
     STATIC_REQUIRE(ldl.is_valid());
     STATIC_REQUIRE(ldl.is_ind());
-    constexpr auto res = ldl.L() * (ldl.D() * transpose(ldl.L()));
+    constexpr auto Reconstructed = ldl.L() * (ldl.D() * transpose(ldl.L()));
     /// (dakre) we can see no longer == but equals within tolerance
-    STATIC_REQUIRE(all_equal(A, res));
+    STATIC_REQUIRE(all_equal(A, Reconstructed));
 
     constexpr auto b = Vectord<4>{-1.0, -2.0, -3.0, -4.0};
     constexpr auto solve_res = ldl.solve(b);
@@ -876,13 +909,13 @@ TEST_CASE("Householder reflection of a negative axis vector is orthogonal",
           "[householder][regression]") {
   constexpr auto x = Vectord<3>{-2.0, 0.0, 0.0};
   constexpr auto reflector = HouseholderVector(x);
-  constexpr auto identity = make_identity<double, 3>();
+  constexpr auto I = make_identity<double, 3>();
   constexpr auto P =
-      identity - reflector.beta * outer_product(as_col_vector(reflector.v),
-                                                as_row_vector(reflector.v));
+      I - reflector.beta * outer_product(as_col_vector(reflector.v),
+                                         as_row_vector(reflector.v));
   STATIC_REQUIRE(reflector.beta == 2.0);
   STATIC_REQUIRE(P * x == Vectord<3>{2.0, 0.0, 0.0});
-  STATIC_REQUIRE(transpose(P) * P == identity);
+  STATIC_REQUIRE(transpose(P) * P == I);
 }
 
 TEST_CASE("Householder remains orthogonal with a tiny tail near deflation",
@@ -890,10 +923,10 @@ TEST_CASE("Householder remains orthogonal with a tiny tail near deflation",
   // Squaring the old positive-leading cancellation term underflowed in float.
   constexpr auto x = Vector<float, 3>{1.0f, 1e-12f, -2e-12f};
   constexpr auto reflector = HouseholderVector(x);
-  constexpr auto identity = make_identity<float, 3>();
+  constexpr auto I = make_identity<float, 3>();
   constexpr auto P =
-      identity - reflector.beta * outer_product(as_col_vector(reflector.v),
-                                                as_row_vector(reflector.v));
-  STATIC_REQUIRE(all_equal(transpose(P) * P, identity, 1e-6f));
+      I - reflector.beta * outer_product(as_col_vector(reflector.v),
+                                         as_row_vector(reflector.v));
+  STATIC_REQUIRE(all_equal(transpose(P) * P, I, 1e-6f));
   STATIC_REQUIRE(all_equal(P * x, Vector<float, 3>{-1.0f, 0.0f, 0.0f}, 1e-6f));
 }

@@ -103,35 +103,57 @@ struct QR {
 
 private:
   /**
+   * @brief Apply the Householder reflector I - beta(J) v v^* from the left.
+   *
+   * Compute the projection before overwriting the trailing block. During
+   * Q reconstruction, columns before J are still identity columns and
+   * remain unchanged by this reflector.
+   *
+   * @tparam J First row and column of the active block.
+   * @tparam Target Packed factor matrix or square matrix used to form Q.
+   * @param[in,out] A Matrix whose trailing block receives the reflection.
+   * @param[in] v Reflector vector of length Rows - J with leading entry one.
+   */
+  template <std::size_t J, class Target>
+  constexpr void reflect(Target& A, const Vector<T, Rows - J>& v) const {
+    constexpr auto width = mat_cols_v<Target> - J;
+    Vector<T, width> projection{};
+    for (std::size_t i = J; i < Rows; ++i) {
+      T value = v(i - J);
+      if constexpr (Complex<T>) value = std::conj(value);
+      for (std::size_t c = 0; c < width; ++c)
+        projection(c) += value * A(i, J + c);
+    }
+    for (std::size_t i = J; i < Rows; ++i) {
+      const T scale = beta(J) * v(i - J);
+      for (std::size_t c = 0; c < width; ++c) {
+        // Round the outer product before subtraction, as in the block update.
+        const T correction = scale * projection(c);
+        A(i, J + c) = A(i, J + c) - correction;
+      }
+    }
+  }
+
+  /**
    * @brief Reduce A to R and pack its Householder reflectors.
    *
-   * @param[in] A Input matrix copied into the packed factor storage.
+   * @param[in] A Input matrix copied into packed factor storage.
    */
-  constexpr void solve_householder(Mat A) {
+  constexpr void solve_householder(const Mat& A) {
     H = A;
-    constexpr_for<0, Cols>([&]<std::size_t j>(
-                               std::integral_constant<std::size_t, j>) {
-      const auto& Q_jm = get_n_rows<j, Rows>(H);
-      const auto& Q_jm_j = get_col(Q_jm, j);
+    constexpr_for<0, Cols>(
+        [&]<std::size_t j>(std::integral_constant<std::size_t, j>) {
+          Vector<T, Rows - j> column;
+          for (std::size_t i = j; i < Rows; ++i) column(i - j) = H(i, j);
+          const auto q = HouseholderVector(column);
+          beta(j) = q.beta;
+          reflect<j>(H, q.v);
 
-      // Construct P_j to eliminate rows j+1,... in column j.
-      const auto& q = HouseholderVector(Q_jm_j);
-      beta(j) = q.beta;
-      const auto& v = as_col_vector(q.v);
-
-      // Apply P_j = I - beta*v*v^* to the trailing block from the left.
-      auto Q_jm_jn = get_n_cols<j, Cols>(Q_jm);
-      if constexpr (Complex<T>)
-        Q_jm_jn = Q_jm_jn - (beta(j) * v) * (conjugate_transpose(v) * Q_jm_jn);
-      else Q_jm_jn = Q_jm_jn - (beta(j) * v) * (transpose(v) * Q_jm_jn);
-
-      for (std::size_t k = j, a = 0; k < Rows; ++k, ++a)
-        for (std::size_t l = j, b = 0; l < Cols; ++l, ++b)
-          H(k, l) = Q_jm_jn(a, b);
-
-      // Store the reflector tail in the eliminated entries; v(0) is implicit.
-      for (std::size_t k = j + 1, a = 1; k < Rows; ++k, ++a) H(k, j) = v(a, 0);
-    });
+          // Store the reflector tail in the eliminated entries; v(0) is
+          // implicit.
+          for (std::size_t k = j + 1, a = 1; k < Rows; ++k, ++a)
+            H(k, j) = q.v(a);
+        });
   }
 
   /**
@@ -141,24 +163,15 @@ private:
    */
   constexpr auto get_unitary_matrix() const {
     auto U = make_identity<T, Rows>();
-    constexpr_for<0, Cols>([&]<std::size_t jj>(
-                               std::integral_constant<std::size_t, jj>) {
-      const std::size_t j = Cols - jj - 1;
-      Vector<T, Rows - j> v;
-      v(0) = T(1);
-      for (std::size_t i = j + 1, a = 1; i < Rows; ++i, ++a) v(a) = H(i, j);
+    constexpr_for<0, Cols>(
+        [&]<std::size_t jj>(std::integral_constant<std::size_t, jj>) {
+          const std::size_t j = Cols - jj - 1;
+          Vector<T, Rows - j> v;
+          v(0) = T(1);
+          for (std::size_t i = j + 1, a = 1; i < Rows; ++i, ++a) v(a) = H(i, j);
 
-      const auto& v_col = as_col_vector(v);
-
-      auto Q_block = get_n_rows<j, Rows>(U);
-      if constexpr (Complex<T>)
-        Q_block = Q_block -
-                  (beta(j) * v_col) * (conjugate_transpose(v_col) * Q_block);
-      else Q_block = Q_block - (beta(j) * v_col) * (transpose(v_col) * Q_block);
-
-      for (std::size_t r = j, a = 0; r < Rows; ++r, ++a)
-        for (std::size_t c = 0; c < Rows; ++c) U(r, c) = Q_block(a, c);
-    });
+          reflect<j>(U, v);
+        });
     return U;
   }
 

@@ -13,9 +13,10 @@ using namespace linalg;
 TEST_CASE("Affine maps compose and invert", "[affine]") {
   constexpr auto I = make_identity<double, 2>();
   constexpr auto zeros = Vectord<2>{};
-  constexpr auto F = Matrixd<2, 2>{Vectord<2>{1.0, 2.0}, Vectord<2>{4.2, -2.0}};
+  constexpr auto Mat = mat_traits<Matrixd<2, 2>>{};
+  constexpr auto F = Mat(1.0, 2.0, 4.2, -2.0);
   constexpr auto f_bias = Vectord<2>{1.0, 1.0};
-  constexpr auto G = Matrixd<2, 2>{Vectord<2>{1.0, 2.0}, Vectord<2>{4.2, -2.0}};
+  constexpr auto G = Mat(1.0, 2.0, 4.2, -2.0);
   constexpr auto g_bias = Vectord<2>{-1.0, 2.0};
 
   constexpr auto identity = AffineMap2d<double>(I, zeros);
@@ -40,10 +41,10 @@ TEST_CASE("Affine maps compose and invert", "[affine]") {
 }
 
 TEST_CASE("Homogeneous matrices construct affine maps", "[affine]") {
-  constexpr auto homogeneous = Matrixd<4, 4>{
-      Vectord<4>{1.0, 0.0, 0.0, 2.0}, Vectord<4>{0.0, 1.0, 0.0, -3.0},
-      Vectord<4>{0.0, 0.0, 1.0, 4.0}, Vectord<4>{0.0, 0.0, 0.0, 1.0}};
-  constexpr auto map = AffineMap3d<double>(homogeneous);
+  constexpr auto Mat = mat_traits<Matrixd<4, 4>>{};
+  constexpr auto H = Mat(1.0, 0.0, 0.0, 2.0, 0.0, 1.0, 0.0, -3.0, 0.0, 0.0, 1.0,
+                         4.0, 0.0, 0.0, 0.0, 1.0);
+  constexpr auto map = AffineMap3d<double>(H);
 
   STATIC_REQUIRE(all_equal(map.linear_part(), make_identity<double, 3>()));
   STATIC_REQUIRE(all_equal(map.translation(), Vectord<3>{2.0, -3.0, 4.0}));
@@ -61,9 +62,9 @@ TEST_CASE("Affine transform generators", "[affine]") {
   STATIC_REQUIRE(all_equal(rotation3.z(0.0), identity3));
 
   constexpr auto scale = Scale<double, 3>()(2.0, 3.0, -4.0);
-  STATIC_REQUIRE(all_equal(scale, Matrixd<3, 3>{Vectord<3>{2.0, 0.0, 0.0},
-                                                Vectord<3>{0.0, 3.0, 0.0},
-                                                Vectord<3>{0.0, 0.0, -4.0}}));
+  constexpr auto Mat = mat_traits<Matrixd<3, 3>>{};
+  STATIC_REQUIRE(
+      all_equal(scale, Mat(2.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, -4.0)));
 
   constexpr auto shear = Shear<double, 3>()(1, 2, -1.5);
   STATIC_REQUIRE(shear(1, 2) == -1.5);

@@ -53,11 +53,11 @@ constexpr auto add(const Mat& A, const Mat& B) {
   using T = matrix_scalar_t<Mat>;
   constexpr auto Rows = mat_rows_v<Mat>;
   constexpr auto Cols = mat_cols_v<Mat>;
-  Matrix<T, Rows, Cols> result;
+  Matrix<T, Rows, Cols> C;
   for (std::size_t row = 0; row < Rows; ++row)
     for (std::size_t col = 0; col < Cols; ++col)
-      result(row, col) = A(row, col) + B(row, col);
-  return result;
+      C(row, col) = A(row, col) + B(row, col);
+  return C;
 }
 
 /** @brief Matrix addition operator delegating to `add`. */
@@ -106,11 +106,11 @@ constexpr auto scalar_multiplication(const Alpha& alpha, const Mat& A) {
   using T = matrix_scalar_t<Mat>;
   constexpr auto Rows = mat_rows_v<Mat>;
   constexpr auto Cols = mat_cols_v<Mat>;
-  Matrix<T, Rows, Cols> result;
+  Matrix<T, Rows, Cols> C;
   for (std::size_t row = 0; row < Rows; ++row)
     for (std::size_t col = 0; col < Cols; ++col)
-      result(row, col) = alpha * A(row, col);
-  return result;
+      C(row, col) = alpha * A(row, col);
+  return C;
 }
 
 /** @brief Left scalar-matrix multiplication operator. */
@@ -249,10 +249,10 @@ constexpr auto outer_product(const MatA& A, const MatB& B) {
   using T = matrix_scalar_t<MatA>;
   constexpr auto Rows = mat_rows_v<MatA>;
   constexpr auto Cols = mat_cols_v<MatB>;
-  Matrix<T, Rows, Cols> result;
+  Matrix<T, Rows, Cols> C;
   for (std::size_t i = 0; i < Rows; ++i)
-    for (std::size_t j = 0; j < Cols; ++j) result(i, j) = A(i, 0) * B(0, j);
-  return result;
+    for (std::size_t j = 0; j < Cols; ++j) C(i, j) = A(i, 0) * B(0, j);
+  return C;
 }
 
 /**
@@ -269,10 +269,10 @@ constexpr auto transpose(const Mat& A) {
   using T = matrix_scalar_t<Mat>;
   constexpr auto Cols = mat_cols_v<Mat>;
   constexpr auto Rows = mat_rows_v<Mat>;
-  Matrix<T, Cols, Rows> result;
+  Matrix<T, Cols, Rows> C;
   for (std::size_t i = 0; i < Rows; ++i)
-    for (std::size_t j = 0; j < Cols; ++j) result(j, i) = A(i, j);
-  return result;
+    for (std::size_t j = 0; j < Cols; ++j) C(j, i) = A(i, j);
+  return C;
 }
 
 /**
@@ -318,8 +318,8 @@ constexpr auto conjugate_transpose(const Mat& A)
 /**
  * @brief Multiply compatible matrices with the standard row-column product.
  *
- * @param matrix A of type T Rows x Cols elements
- * @param matrix B of type T Cols x Rows elements
+ * @param A Left matrix of shape M x K.
+ * @param B Right matrix of shape K x N.
  *
  * @return `Matrix<T, rows(A), cols(B)>`.
  */
@@ -329,16 +329,44 @@ constexpr auto operator*(const MatA& A, const MatB& B) {
   using T = matrix_scalar_t<MatA>;
   constexpr auto Rows = mat_rows_v<MatA>;
   constexpr auto Cols = mat_cols_v<MatB>;
-  Matrix<T, Rows, Cols> result;
   constexpr auto Inner = mat_cols_v<MatA>;
-  for (std::size_t i = 0; i < Rows; ++i) {
-    for (std::size_t j = 0; j < Cols; ++j) {
-      T value{};
-      for (std::size_t k = 0; k < Inner; ++k) value += A(i, k) * B(k, j);
-      result(i, j) = value;
+  Matrix<T, Rows, Cols> C{};
+  // i-k-j order accesses B and result contiguously for row-major matrices.
+  for (std::size_t i = 0; i < Rows; ++i)
+    for (std::size_t k = 0; k < Inner; ++k) {
+      const auto& value = A(i, k);
+      for (std::size_t j = 0; j < Cols; ++j) C(i, j) += value * B(k, j);
     }
-  }
-  return result;
+  return C;
+}
+
+/**
+ * @brief Compute the product of the adjoint of A with B.
+ *
+ * Read A by column and accumulate rows of B without forming a transpose.
+ * Complex entries of A are conjugated before multiplication.
+ *
+ * @tparam MatA Left matrix type with scalar type T.
+ * @tparam MatB Right matrix type with the same scalar type.
+ * @param[in] A Matrix of shape M x N.
+ * @param[in] B Matrix of shape M x P.
+ * @return `Matrix<T, N, P>` equal to A^T B for real inputs or A^* B for
+ * complex inputs.
+ */
+template <MatrixContainer MatA, MatrixContainer MatB>
+constexpr auto adjoint_product(const MatA& A, const MatB& B)
+  requires MatMulCompatible<decltype(linalg::transpose(A)), MatB>
+{
+  using T = matrix_scalar_t<MatA>;
+  Matrix<T, mat_cols_v<MatA>, mat_cols_v<MatB>> C{};
+  for (std::size_t i = 0; i < mat_cols_v<MatA>; ++i)
+    for (std::size_t k = 0; k < mat_rows_v<MatA>; ++k) {
+      T value = A(k, i);
+      if constexpr (Complex<T>) value = std::conj(value);
+      for (std::size_t j = 0; j < mat_cols_v<MatB>; ++j)
+        C(i, j) += value * B(k, j);
+    }
+  return C;
 }
 
 /**

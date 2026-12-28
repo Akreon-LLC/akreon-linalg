@@ -51,9 +51,7 @@ private:
    */
   constexpr void svd(const Mat& A) {
     // Form the Hermitian Gram matrix M = A^* A.
-    Matrix<T, Cols, Cols> M;
-    if constexpr (linalg::Real<T>) M = transpose(A) * A;
-    else M = conjugate_transpose(A) * A;
+    const auto M = linalg::adjoint_product(A, A);
 
     // Its orthonormal eigenvectors provide the right singular basis V.
     const auto result = EigenDecomposition(M);
@@ -64,7 +62,10 @@ private:
     U = make_identity<Complex, Rows>();
     for (std::size_t i = 0; i < Cols; ++i) {
       // Compute sigma_i = ||A*v_i|| with scaling, then u_i = A*v_i / sigma_i.
-      const auto column = as_complex_matrix(A) * get_col(V, i);
+      Vector<Complex, Rows> column{};
+      for (std::size_t r = 0; r < Rows; ++r)
+        for (std::size_t k = 0; k < Cols; ++k)
+          column(r) += Complex(A(r, k)) * V(k, i);
       Real scale = 0;
       for (const auto& value : column)
         scale = std::max(scale, constexpr_abs(value));
