@@ -5,6 +5,11 @@
 
 #pragma once
 
+#include <concepts>
+#include <tuple>
+#include "akreon/linalg/numerical_config.hpp"
+#include "akreon/linalg/vector/vector.hpp"
+
 #include "akreon/linalg/constants.hpp"
 #include "akreon/linalg/matrix/structured_matrix.hpp"
 #include "akreon/linalg/space/space_concepts.hpp"
@@ -294,6 +299,17 @@ constexpr auto apply(const Mat& matrix, const operator_domain_t<Mat>& vector)
       result(row) += matrix(row, col) * vector(col);
   return result;
 }
+
+/// A real factorization that solves a vector system and reports its status.
+template <class F>
+concept FactorSolver = requires(const F& factor,
+                                const Vector<typename F::T, F::N>& b) {
+  requires Real<typename F::T>;
+  { factor.is_valid() } -> std::same_as<bool>;
+  {
+    factor.solve(b)
+  } -> std::same_as<std::tuple<Vector<typename F::T, F::N>, NumericalEvent>>;
+};
 
 template <class Operator>
 concept LinearOperator =
