@@ -935,6 +935,24 @@ TEST_CASE("Packed symmetric writes share storage across triangles", "[LDL]") {
   }());
 }
 
+TEST_CASE("Arrowhead LDL updates shared rows across skipped local blocks",
+          "[LDL]") {
+  constexpr auto factor = [] {
+    ArrowheadMatrix<double, 2, 2, 2> A{};
+    for (std::size_t i = 0; i < 6; ++i) A.ref(i, i) = 4;
+    A.ref(3, 2) = 2;
+    A.ref(2, 0) = 1;
+    A.ref(2, 1) = 2;
+    A.ref(3, 0) = 0.5;
+    A.ref(3, 1) = 1;
+    return LDL(A);
+  }();
+  STATIC_REQUIRE(factor.is_valid());
+  STATIC_REQUIRE(factor.D()(1, 1) == 3.);
+  STATIC_REQUIRE(factor.D()(4, 4) == 3.75);
+  STATIC_REQUIRE(factor.L()(5, 4) == -0.5 / 3.75);
+}
+
 TEST_CASE("Structured storage and factor dispatch", "[LDL]") {
   using ComplexMatrix3 = Matrix<std::complex<double>, 3, 3>;
   STATIC_REQUIRE(WritableMatrix<ComplexMatrix3>);

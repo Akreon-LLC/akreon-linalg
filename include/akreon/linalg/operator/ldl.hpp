@@ -299,6 +299,10 @@ private:
    * L(r,j) d L(i,j) from the trailing entry (r,i). Visiting only r >= i
    * updates each symmetric pair once and preserves the storage pattern.
    *
+   * Cache d L(i,j) in elimination order, skipping unstored rows. The
+   * trailing update then walks across each row, contiguous for packed
+   * storage. Only the active prefix of the scratch array is read.
+   *
    * @param[in] A Symmetric input in original order.
    * @return False for a zero, nonfinite or below-tolerance pivot magnitude.
    */
@@ -307,14 +311,29 @@ private:
     auto entry = [&](std::size_t i, std::size_t j) -> T& {
       return factors.ref(permutation(i), permutation(j));
     };
+    // Maximum number of stored entries strictly below a pivot.
+    constexpr auto width = [] -> std::size_t {
+      if constexpr (Banded<Input>) return Input::bandwidth;
+      else if constexpr (BlockDiagonal<Input>) return Input::local_size - 1;
+      else if constexpr (ArrowheadOperator<Input>)
+        return Input::local_size + Input::shared_size - 1;
+      else return N - 1;
+    }();
+    std::array<T, width> v;
     for (std::size_t j = 0; j < N; ++j) {
       const T d = entry(j, j);
       if (!valid_pivot(d, config.tol)) return false;
-      for (auto i = next_row(j, j); i < N; i = next_row(j, i)) entry(i, j) /= d;
-      for (auto i = next_row(j, j); i < N; i = next_row(j, i)) {
-        const auto v = d * entry(i, j);
-        for (auto r = i; r < N; r = next_row(j, r))
-          entry(r, i) -= entry(r, j) * v;
+      const auto first = next_row(j, j);
+      std::size_t count = 0;
+      for (auto i = first; i < N; i = next_row(j, i)) {
+        entry(i, j) /= d;
+        v[count++] = d * entry(i, j);
+      }
+      for (auto r = first; r < N; r = next_row(j, r)) {
+        const T l = entry(r, j);
+        std::size_t k = 0;
+        for (auto i = first; i <= r; i = next_row(j, i))
+          entry(r, i) -= l * v[k++];
       }
     }
     return true;
