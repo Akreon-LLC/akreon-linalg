@@ -13,7 +13,7 @@
 #include "akreon/linalg/linalg.hpp"
 #include "akreon/linalg/norms/norm_traits.hpp"
 #include "akreon/linalg/operator/hessian.hpp"
-#include "akreon/linalg/operator/hessenberg.hpp"
+#include "akreon/linalg/factor/hessenberg.hpp"
 #include "akreon/linalg/operator/operator_traits.hpp"
 
 namespace {
@@ -177,6 +177,8 @@ TEST_CASE("linalg compile-time contracts", "[linalg][contracts]") {
       std::same_as<linalg::inner_product_codomain_t<ComplexInnerProduct>,
                    std::complex<double>>);
 
+  STATIC_REQUIRE(linalg::EndomorphicOperator<linalg::LDL<SquareMatrix>>);
+  STATIC_REQUIRE(linalg::EndomorphicOperator<linalg::Cholesky<SquareMatrix>>);
   STATIC_REQUIRE(linalg::LinearOperator<SquareMatrix>);
   STATIC_REQUIRE(linalg::LinearOperator<const SquareMatrix&>);
   STATIC_REQUIRE(linalg::LinearOperator<RectangularMatrix>);

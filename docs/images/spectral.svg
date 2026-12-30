@@ -8,138 +8,138 @@
  viewBox="0.00 0.00 492.00 427.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 409)">
 <title>Architecture</title>
-<polygon fill="white" stroke="none" points="-18,18 -18,-409 473.54,-409 473.54,18 -18,18"/>
-<!-- linalg_util.hpp -->
+<polygon fill="white" stroke="none" points="-18,18 -18,-409 473.55,-409 473.55,18 -18,18"/>
+<!-- factor/hessenberg.hpp -->
 <g id="node1" class="node">
-<title>linalg_util.hpp</title>
-<path fill="#edf1f6" stroke="#8796a5" d="M289.3,-107C289.3,-107 204.88,-107 204.88,-107 198.88,-107 192.88,-101 192.88,-95 192.88,-95 192.88,-83 192.88,-83 192.88,-77 198.88,-71 204.88,-71 204.88,-71 289.3,-71 289.3,-71 295.3,-71 301.3,-77 301.3,-83 301.3,-83 301.3,-95 301.3,-95 301.3,-101 295.3,-107 289.3,-107"/>
-<text xml:space="preserve" text-anchor="middle" x="247.09" y="-83.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">linalg_util.hpp</text>
-</g>
-<!-- numerical_config.hpp -->
-<g id="node2" class="node">
-<title>numerical_config.hpp</title>
-<path fill="#edf1f6" stroke="#8796a5" d="M361.55,-36C361.55,-36 230.63,-36 230.63,-36 224.63,-36 218.63,-30 218.63,-24 218.63,-24 218.63,-12 218.63,-12 218.63,-6 224.63,0 230.63,0 230.63,0 361.55,0 361.55,0 367.55,0 373.55,-6 373.55,-12 373.55,-12 373.55,-24 373.55,-24 373.55,-30 367.55,-36 361.55,-36"/>
-<text xml:space="preserve" text-anchor="middle" x="296.09" y="-12.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">numerical_config.hpp</text>
-</g>
-<!-- linalg_util.hpp&#45;&gt;numerical_config.hpp -->
-<g id="edge1" class="edge">
-<title>linalg_util.hpp&#45;&gt;numerical_config.hpp</title>
-<path fill="none" stroke="#536c83" d="M259.45,-70.59C265.41,-62.19 272.66,-51.98 279.13,-42.87"/>
-<polygon fill="#536c83" stroke="#536c83" points="280.96,-44.53 283.02,-37.4 276.97,-41.69 280.96,-44.53"/>
-</g>
-<!-- operator/hessenberg.hpp -->
-<g id="node3" class="node">
-<title>operator/hessenberg.hpp</title>
-<path fill="#ffedcb" stroke="#ae6818" d="M227.42,-249C227.42,-249 128.75,-249 128.75,-249 122.75,-249 116.75,-243 116.75,-237 116.75,-237 116.75,-225 116.75,-225 116.75,-219 122.75,-213 128.75,-213 128.75,-213 227.42,-213 227.42,-213 233.42,-213 239.42,-219 239.42,-225 239.42,-225 239.42,-237 239.42,-237 239.42,-243 233.42,-249 227.42,-249"/>
-<text xml:space="preserve" text-anchor="middle" x="178.09" y="-225.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">hessenberg.hpp</text>
+<title>factor/hessenberg.hpp</title>
+<path fill="#edf1f6" stroke="#8796a5" d="M206.8,-249C206.8,-249 108.12,-249 108.12,-249 102.12,-249 96.12,-243 96.12,-237 96.12,-237 96.12,-225 96.12,-225 96.12,-219 102.12,-213 108.12,-213 108.12,-213 206.8,-213 206.8,-213 212.8,-213 218.8,-219 218.8,-225 218.8,-225 218.8,-237 218.8,-237 218.8,-243 212.8,-249 206.8,-249"/>
+<text xml:space="preserve" text-anchor="middle" x="157.46" y="-225.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">hessenberg.hpp</text>
 </g>
 <!-- vector/householder.hpp -->
 <g id="node9" class="node">
 <title>vector/householder.hpp</title>
-<path fill="#edf1f6" stroke="#8796a5" d="M230.3,-178C230.3,-178 127.88,-178 127.88,-178 121.88,-178 115.88,-172 115.88,-166 115.88,-166 115.88,-154 115.88,-154 115.88,-148 121.88,-142 127.88,-142 127.88,-142 230.3,-142 230.3,-142 236.3,-142 242.3,-148 242.3,-154 242.3,-154 242.3,-166 242.3,-166 242.3,-172 236.3,-178 230.3,-178"/>
-<text xml:space="preserve" text-anchor="middle" x="179.09" y="-154.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">householder.hpp</text>
+<path fill="#edf1f6" stroke="#8796a5" d="M209.67,-178C209.67,-178 107.25,-178 107.25,-178 101.25,-178 95.25,-172 95.25,-166 95.25,-166 95.25,-154 95.25,-154 95.25,-148 101.25,-142 107.25,-142 107.25,-142 209.67,-142 209.67,-142 215.67,-142 221.67,-148 221.67,-154 221.67,-154 221.67,-166 221.67,-166 221.67,-172 215.67,-178 209.67,-178"/>
+<text xml:space="preserve" text-anchor="middle" x="158.46" y="-154.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">householder.hpp</text>
 </g>
-<!-- operator/hessenberg.hpp&#45;&gt;vector/householder.hpp -->
-<g id="edge2" class="edge">
-<title>operator/hessenberg.hpp&#45;&gt;vector/householder.hpp</title>
-<path fill="none" stroke="#536c83" d="M178.34,-212.59C178.45,-204.68 178.59,-195.18 178.72,-186.49"/>
-<polygon fill="#536c83" stroke="#536c83" points="181.16,-186.72 178.81,-179.68 176.26,-186.64 181.16,-186.72"/>
+<!-- factor/hessenberg.hpp&#45;&gt;vector/householder.hpp -->
+<g id="edge1" class="edge">
+<title>factor/hessenberg.hpp&#45;&gt;vector/householder.hpp</title>
+<path fill="none" stroke="#536c83" d="M157.71,-212.59C157.83,-204.68 157.96,-195.18 158.09,-186.49"/>
+<polygon fill="#536c83" stroke="#536c83" points="160.54,-186.72 158.19,-179.68 155.64,-186.64 160.54,-186.72"/>
 </g>
-<!-- operator/symmetric_matrix.hpp -->
+<!-- factor/qr.hpp -->
+<g id="node2" class="node">
+<title>factor/qr.hpp</title>
+<path fill="#edf1f6" stroke="#8796a5" d="M299.55,-249C299.55,-249 259.38,-249 259.38,-249 253.38,-249 247.38,-243 247.38,-237 247.38,-237 247.38,-225 247.38,-225 247.38,-219 253.38,-213 259.38,-213 259.38,-213 299.55,-213 299.55,-213 305.55,-213 311.55,-219 311.55,-225 311.55,-225 311.55,-237 311.55,-237 311.55,-243 305.55,-249 299.55,-249"/>
+<text xml:space="preserve" text-anchor="middle" x="279.46" y="-225.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">qr.hpp</text>
+</g>
+<!-- linalg_util.hpp -->
 <g id="node4" class="node">
-<title>operator/symmetric_matrix.hpp</title>
-<path fill="#ffedcb" stroke="#ae6818" d="M148.17,-391C148.17,-391 12,-391 12,-391 6,-391 0,-385 0,-379 0,-379 0,-367 0,-367 0,-361 6,-355 12,-355 12,-355 148.17,-355 148.17,-355 154.17,-355 160.17,-361 160.17,-367 160.17,-367 160.17,-379 160.17,-379 160.17,-385 154.17,-391 148.17,-391"/>
-<text xml:space="preserve" text-anchor="middle" x="80.09" y="-367.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">symmetric_matrix.hpp</text>
+<title>linalg_util.hpp</title>
+<path fill="#edf1f6" stroke="#8796a5" d="M268.67,-107C268.67,-107 184.25,-107 184.25,-107 178.25,-107 172.25,-101 172.25,-95 172.25,-95 172.25,-83 172.25,-83 172.25,-77 178.25,-71 184.25,-71 184.25,-71 268.67,-71 268.67,-71 274.67,-71 280.67,-77 280.67,-83 280.67,-83 280.67,-95 280.67,-95 280.67,-101 274.67,-107 268.67,-107"/>
+<text xml:space="preserve" text-anchor="middle" x="226.46" y="-83.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">linalg_util.hpp</text>
 </g>
-<!-- operator/symmetric_matrix.hpp&#45;&gt;linalg_util.hpp -->
+<!-- factor/qr.hpp&#45;&gt;linalg_util.hpp -->
+<g id="edge2" class="edge">
+<title>factor/qr.hpp&#45;&gt;linalg_util.hpp</title>
+<path fill="none" stroke="#536c83" d="M272.85,-212.55C263.56,-188 246.57,-143.13 235.93,-115.02"/>
+<polygon fill="#536c83" stroke="#536c83" points="238.29,-114.32 233.52,-108.64 233.71,-116.06 238.29,-114.32"/>
+</g>
+<!-- numerical_config.hpp -->
+<g id="node6" class="node">
+<title>numerical_config.hpp</title>
+<path fill="#edf1f6" stroke="#8796a5" d="M340.92,-36C340.92,-36 210,-36 210,-36 204,-36 198,-30 198,-24 198,-24 198,-12 198,-12 198,-6 204,0 210,0 210,0 340.92,0 340.92,0 346.92,0 352.92,-6 352.92,-12 352.92,-12 352.92,-24 352.92,-24 352.92,-30 346.92,-36 340.92,-36"/>
+<text xml:space="preserve" text-anchor="middle" x="275.46" y="-12.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">numerical_config.hpp</text>
+</g>
+<!-- factor/qr.hpp&#45;&gt;numerical_config.hpp -->
 <g id="edge3" class="edge">
-<title>operator/symmetric_matrix.hpp&#45;&gt;linalg_util.hpp</title>
-<path fill="none" stroke="#536c83" d="M76,-354.78C67.22,-313.25 51.19,-206.31 101.09,-142 120.91,-116.45 154.31,-103.43 184.16,-96.8"/>
-<polygon fill="#536c83" stroke="#536c83" points="184.62,-99.21 190.99,-95.4 183.64,-94.41 184.62,-99.21"/>
+<title>factor/qr.hpp&#45;&gt;numerical_config.hpp</title>
+<path fill="none" stroke="#536c83" d="M284.38,-212.69C292.03,-183.34 304.93,-122.01 295.46,-71 293.77,-61.92 290.56,-52.38 287.2,-43.98"/>
+<polygon fill="#536c83" stroke="#536c83" points="289.54,-43.23 284.56,-37.73 285.03,-45.14 289.54,-43.23"/>
+</g>
+<!-- factor/qr.hpp&#45;&gt;vector/householder.hpp -->
+<g id="edge4" class="edge">
+<title>factor/qr.hpp&#45;&gt;vector/householder.hpp</title>
+<path fill="none" stroke="#536c83" d="M248.93,-212.59C232.88,-203.44 213.06,-192.14 196.07,-182.45"/>
+<polygon fill="#536c83" stroke="#536c83" points="197.59,-180.5 190.3,-179.16 195.17,-184.75 197.59,-180.5"/>
+</g>
+<!-- function/matrix_exp.hpp -->
+<g id="node3" class="node">
+<title>function/matrix_exp.hpp</title>
+<path fill="#edf1f6" stroke="#8796a5" d="M106.92,-391C106.92,-391 12,-391 12,-391 6,-391 0,-385 0,-379 0,-379 0,-367 0,-367 0,-361 6,-355 12,-355 12,-355 106.92,-355 106.92,-355 112.92,-355 118.92,-361 118.92,-367 118.92,-367 118.92,-379 118.92,-379 118.92,-385 112.92,-391 106.92,-391"/>
+<text xml:space="preserve" text-anchor="middle" x="59.46" y="-367.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">matrix_exp.hpp</text>
+</g>
+<!-- function/matrix_exp.hpp&#45;&gt;linalg_util.hpp -->
+<g id="edge5" class="edge">
+<title>function/matrix_exp.hpp&#45;&gt;linalg_util.hpp</title>
+<path fill="none" stroke="#536c83" d="M55.37,-354.78C46.6,-313.25 30.56,-206.31 80.46,-142 100.29,-116.45 133.68,-103.43 163.53,-96.8"/>
+<polygon fill="#536c83" stroke="#536c83" points="163.99,-99.21 170.36,-95.4 163.01,-94.41 163.99,-99.21"/>
 </g>
 <!-- spectral/eig_decomp.hpp -->
-<g id="node5" class="node">
-<title>spectral/eig_decomp.hpp</title>
-<path fill="#e5ebff" stroke="#5369ab" d="M307.3,-320C307.3,-320 204.88,-320 204.88,-320 198.88,-320 192.88,-314 192.88,-308 192.88,-308 192.88,-296 192.88,-296 192.88,-290 198.88,-284 204.88,-284 204.88,-284 307.3,-284 307.3,-284 313.3,-284 319.3,-290 319.3,-296 319.3,-296 319.3,-308 319.3,-308 319.3,-314 313.3,-320 307.3,-320"/>
-<text xml:space="preserve" text-anchor="middle" x="256.09" y="-296.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">eig_decomp.hpp</text>
-</g>
-<!-- operator/symmetric_matrix.hpp&#45;&gt;spectral/eig_decomp.hpp -->
-<g id="edge4" class="edge">
-<title>operator/symmetric_matrix.hpp&#45;&gt;spectral/eig_decomp.hpp</title>
-<path fill="none" stroke="#536c83" d="M124.5,-354.59C148.68,-345.11 178.73,-333.33 204.01,-323.42"/>
-<polygon fill="#536c83" stroke="#536c83" points="204.66,-325.79 210.28,-320.96 202.87,-321.23 204.66,-325.79"/>
-</g>
-<!-- spectral/eig_decomp.hpp&#45;&gt;operator/hessenberg.hpp -->
-<g id="edge5" class="edge">
-<title>spectral/eig_decomp.hpp&#45;&gt;operator/hessenberg.hpp</title>
-<path fill="none" stroke="#536c83" d="M236.4,-283.59C226.61,-274.93 214.64,-264.34 204.11,-255.02"/>
-<polygon fill="#536c83" stroke="#536c83" points="205.76,-253.21 198.9,-250.41 202.51,-256.88 205.76,-253.21"/>
-</g>
-<!-- spectral/qr.hpp -->
 <g id="node7" class="node">
-<title>spectral/qr.hpp</title>
-<path fill="#e5ebff" stroke="#5369ab" d="M320.17,-249C320.17,-249 280,-249 280,-249 274,-249 268,-243 268,-237 268,-237 268,-225 268,-225 268,-219 274,-213 280,-213 280,-213 320.17,-213 320.17,-213 326.17,-213 332.17,-219 332.17,-225 332.17,-225 332.17,-237 332.17,-237 332.17,-243 326.17,-249 320.17,-249"/>
-<text xml:space="preserve" text-anchor="middle" x="300.09" y="-225.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">qr.hpp</text>
+<title>spectral/eig_decomp.hpp</title>
+<path fill="#e5ebff" stroke="#5369ab" d="M265.67,-320C265.67,-320 163.25,-320 163.25,-320 157.25,-320 151.25,-314 151.25,-308 151.25,-308 151.25,-296 151.25,-296 151.25,-290 157.25,-284 163.25,-284 163.25,-284 265.67,-284 265.67,-284 271.67,-284 277.67,-290 277.67,-296 277.67,-296 277.67,-308 277.67,-308 277.67,-314 271.67,-320 265.67,-320"/>
+<text xml:space="preserve" text-anchor="middle" x="214.46" y="-296.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">eig_decomp.hpp</text>
 </g>
-<!-- spectral/eig_decomp.hpp&#45;&gt;spectral/qr.hpp -->
+<!-- function/matrix_exp.hpp&#45;&gt;spectral/eig_decomp.hpp -->
 <g id="edge6" class="edge">
-<title>spectral/eig_decomp.hpp&#45;&gt;spectral/qr.hpp</title>
-<path fill="none" stroke="#536c83" d="M267.19,-283.59C272.49,-275.27 278.92,-265.18 284.69,-256.14"/>
-<polygon fill="#536c83" stroke="#536c83" points="286.63,-257.66 288.32,-250.44 282.49,-255.03 286.63,-257.66"/>
+<title>function/matrix_exp.hpp&#45;&gt;spectral/eig_decomp.hpp</title>
+<path fill="none" stroke="#536c83" d="M98.57,-354.59C119.59,-345.23 145.65,-333.63 167.73,-323.8"/>
+<polygon fill="#536c83" stroke="#536c83" points="168.58,-326.11 173.98,-321.02 166.59,-321.63 168.58,-326.11"/>
 </g>
-<!-- spectral/matrix_exp.hpp -->
-<g id="node6" class="node">
-<title>spectral/matrix_exp.hpp</title>
-<path fill="#e5ebff" stroke="#5369ab" d="M443.55,-391C443.55,-391 348.63,-391 348.63,-391 342.63,-391 336.63,-385 336.63,-379 336.63,-379 336.63,-367 336.63,-367 336.63,-361 342.63,-355 348.63,-355 348.63,-355 443.55,-355 443.55,-355 449.55,-355 455.55,-361 455.55,-367 455.55,-367 455.55,-379 455.55,-379 455.55,-385 449.55,-391 443.55,-391"/>
-<text xml:space="preserve" text-anchor="middle" x="396.09" y="-367.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">matrix_exp.hpp</text>
-</g>
-<!-- spectral/matrix_exp.hpp&#45;&gt;linalg_util.hpp -->
+<!-- linalg_util.hpp&#45;&gt;numerical_config.hpp -->
 <g id="edge7" class="edge">
-<title>spectral/matrix_exp.hpp&#45;&gt;linalg_util.hpp</title>
-<path fill="none" stroke="#536c83" d="M392.66,-354.6C386.34,-324.59 371.24,-261.64 347.09,-213 329.8,-178.2 320.8,-171.98 296.09,-142 288.09,-132.29 278.74,-122.12 270.36,-113.37"/>
-<polygon fill="#536c83" stroke="#536c83" points="272.15,-111.69 265.52,-108.37 268.63,-115.1 272.15,-111.69"/>
+<title>linalg_util.hpp&#45;&gt;numerical_config.hpp</title>
+<path fill="none" stroke="#536c83" d="M238.82,-70.59C244.79,-62.19 252.04,-51.98 258.51,-42.87"/>
+<polygon fill="#536c83" stroke="#536c83" points="260.34,-44.53 262.39,-37.4 256.34,-41.69 260.34,-44.53"/>
 </g>
-<!-- spectral/matrix_exp.hpp&#45;&gt;spectral/eig_decomp.hpp -->
+<!-- matrix/symmetric_matrix.hpp -->
+<g id="node5" class="node">
+<title>matrix/symmetric_matrix.hpp</title>
+<path fill="#e6f4f2" stroke="#268079" d="M443.55,-391C443.55,-391 307.38,-391 307.38,-391 301.38,-391 295.38,-385 295.38,-379 295.38,-379 295.38,-367 295.38,-367 295.38,-361 301.38,-355 307.38,-355 307.38,-355 443.55,-355 443.55,-355 449.55,-355 455.55,-361 455.55,-367 455.55,-367 455.55,-379 455.55,-379 455.55,-385 449.55,-391 443.55,-391"/>
+<text xml:space="preserve" text-anchor="middle" x="375.46" y="-367.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">symmetric_matrix.hpp</text>
+</g>
+<!-- matrix/symmetric_matrix.hpp&#45;&gt;linalg_util.hpp -->
 <g id="edge8" class="edge">
-<title>spectral/matrix_exp.hpp&#45;&gt;spectral/eig_decomp.hpp</title>
-<path fill="none" stroke="#536c83" d="M360.76,-354.59C341.94,-345.31 318.65,-333.83 298.82,-324.06"/>
-<polygon fill="#536c83" stroke="#536c83" points="300.12,-321.97 292.76,-321.08 297.95,-326.37 300.12,-321.97"/>
+<title>matrix/symmetric_matrix.hpp&#45;&gt;linalg_util.hpp</title>
+<path fill="none" stroke="#536c83" d="M372.04,-354.6C365.72,-324.59 350.61,-261.64 326.46,-213 309.18,-178.2 300.17,-171.98 275.46,-142 267.46,-132.29 258.11,-122.12 249.74,-113.37"/>
+<polygon fill="#536c83" stroke="#536c83" points="251.52,-111.69 244.9,-108.37 248,-115.1 251.52,-111.69"/>
 </g>
-<!-- spectral/qr.hpp&#45;&gt;linalg_util.hpp -->
+<!-- matrix/symmetric_matrix.hpp&#45;&gt;spectral/eig_decomp.hpp -->
 <g id="edge9" class="edge">
-<title>spectral/qr.hpp&#45;&gt;linalg_util.hpp</title>
-<path fill="none" stroke="#536c83" d="M293.48,-212.55C284.19,-188 267.2,-143.13 256.56,-115.02"/>
-<polygon fill="#536c83" stroke="#536c83" points="258.91,-114.32 254.14,-108.64 254.33,-116.06 258.91,-114.32"/>
+<title>matrix/symmetric_matrix.hpp&#45;&gt;spectral/eig_decomp.hpp</title>
+<path fill="none" stroke="#536c83" d="M334.83,-354.59C312.91,-345.19 285.7,-333.53 262.7,-323.67"/>
+<polygon fill="#536c83" stroke="#536c83" points="263.86,-321.51 256.47,-321 261.93,-326.01 263.86,-321.51"/>
 </g>
-<!-- spectral/qr.hpp&#45;&gt;numerical_config.hpp -->
+<!-- spectral/eig_decomp.hpp&#45;&gt;factor/hessenberg.hpp -->
 <g id="edge10" class="edge">
-<title>spectral/qr.hpp&#45;&gt;numerical_config.hpp</title>
-<path fill="none" stroke="#536c83" d="M305.01,-212.69C312.65,-183.34 325.56,-122.01 316.09,-71 314.4,-61.92 311.19,-52.38 307.82,-43.98"/>
-<polygon fill="#536c83" stroke="#536c83" points="310.17,-43.23 305.19,-37.73 305.65,-45.14 310.17,-43.23"/>
+<title>spectral/eig_decomp.hpp&#45;&gt;factor/hessenberg.hpp</title>
+<path fill="none" stroke="#536c83" d="M200.08,-283.59C193.07,-275.11 184.54,-264.78 176.96,-255.6"/>
+<polygon fill="#536c83" stroke="#536c83" points="178.95,-254.17 172.61,-250.33 175.17,-257.29 178.95,-254.17"/>
 </g>
-<!-- spectral/qr.hpp&#45;&gt;vector/householder.hpp -->
+<!-- spectral/eig_decomp.hpp&#45;&gt;factor/qr.hpp -->
 <g id="edge11" class="edge">
-<title>spectral/qr.hpp&#45;&gt;vector/householder.hpp</title>
-<path fill="none" stroke="#536c83" d="M269.55,-212.59C253.5,-203.44 233.69,-192.14 216.7,-182.45"/>
-<polygon fill="#536c83" stroke="#536c83" points="218.22,-180.5 210.92,-179.16 215.79,-184.75 218.22,-180.5"/>
+<title>spectral/eig_decomp.hpp&#45;&gt;factor/qr.hpp</title>
+<path fill="none" stroke="#536c83" d="M230.86,-283.59C238.93,-275.02 248.77,-264.58 257.48,-255.34"/>
+<polygon fill="#536c83" stroke="#536c83" points="259.23,-257.04 262.25,-250.27 255.67,-253.68 259.23,-257.04"/>
 </g>
 <!-- spectral/svd.hpp -->
 <g id="node8" class="node">
 <title>spectral/svd.hpp</title>
-<path fill="#e5ebff" stroke="#5369ab" d="M280.67,-391C280.67,-391 231.5,-391 231.5,-391 225.5,-391 219.5,-385 219.5,-379 219.5,-379 219.5,-367 219.5,-367 219.5,-361 225.5,-355 231.5,-355 231.5,-355 280.67,-355 280.67,-355 286.67,-355 292.67,-361 292.67,-367 292.67,-367 292.67,-379 292.67,-379 292.67,-385 286.67,-391 280.67,-391"/>
-<text xml:space="preserve" text-anchor="middle" x="256.09" y="-367.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">svd.hpp</text>
+<path fill="#e5ebff" stroke="#5369ab" d="M239.05,-391C239.05,-391 189.88,-391 189.88,-391 183.88,-391 177.88,-385 177.88,-379 177.88,-379 177.88,-367 177.88,-367 177.88,-361 183.88,-355 189.88,-355 189.88,-355 239.05,-355 239.05,-355 245.05,-355 251.05,-361 251.05,-367 251.05,-367 251.05,-379 251.05,-379 251.05,-385 245.05,-391 239.05,-391"/>
+<text xml:space="preserve" text-anchor="middle" x="214.46" y="-367.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">svd.hpp</text>
 </g>
 <!-- spectral/svd.hpp&#45;&gt;spectral/eig_decomp.hpp -->
 <g id="edge12" class="edge">
 <title>spectral/svd.hpp&#45;&gt;spectral/eig_decomp.hpp</title>
-<path fill="none" stroke="#536c83" d="M256.09,-354.59C256.09,-346.68 256.09,-337.18 256.09,-328.49"/>
-<polygon fill="#536c83" stroke="#536c83" points="258.54,-328.68 256.09,-321.68 253.64,-328.68 258.54,-328.68"/>
+<path fill="none" stroke="#536c83" d="M214.46,-354.59C214.46,-346.68 214.46,-337.18 214.46,-328.49"/>
+<polygon fill="#536c83" stroke="#536c83" points="216.91,-328.68 214.46,-321.68 212.01,-328.68 216.91,-328.68"/>
 </g>
 <!-- vector/householder.hpp&#45;&gt;linalg_util.hpp -->
 <g id="edge13" class="edge">
 <title>vector/householder.hpp&#45;&gt;linalg_util.hpp</title>
-<path fill="none" stroke="#536c83" d="M196.24,-141.59C204.76,-132.94 215.17,-122.38 224.35,-113.07"/>
-<polygon fill="#536c83" stroke="#536c83" points="225.94,-114.95 229.1,-108.25 222.45,-111.51 225.94,-114.95"/>
+<path fill="none" stroke="#536c83" d="M175.62,-141.59C184.14,-132.94 194.55,-122.38 203.72,-113.07"/>
+<polygon fill="#536c83" stroke="#536c83" points="205.31,-114.95 208.48,-108.25 201.82,-111.51 205.31,-114.95"/>
 </g>
 </g>
 </svg>

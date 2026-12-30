@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "eig_decomp.hpp"
+#include "akreon/linalg/spectral/eig_decomp.hpp"
 #include "akreon/linalg/linalg_util.hpp"
 
 namespace linalg {

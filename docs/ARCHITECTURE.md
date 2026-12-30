@@ -19,6 +19,33 @@ and `assert.hpp`. In the full graph and the focused views below, colors identify
 directories — amber for `operator/`, green for `matrix/`, blue for `spectral/`,
 and gray for other headers.
 
+## Migrating direct includes
+
+Keep the `akreon/linalg/` prefix and filename. The umbrella header and
+`linalg::` names are unchanged.
+
+| Old directory | New directory | Headers |
+| --- | --- | --- |
+| `operator/` | `factor/` | `ldl.hpp` |
+| `operator/` | `factor/` | `cholesky.hpp` |
+| `operator/` | `factor/` | `hessenberg.hpp` |
+| `spectral/` | `factor/` | `qr.hpp` |
+| `operator/` | `factor/` | `symmetric_woodbury.hpp` |
+| `operator/` | `function/` | `matrix_inverse.hpp` |
+| `operator/` | `function/` | `matrix_sqrt.hpp` |
+| `spectral/` | `function/` | `matrix_exp.hpp` |
+| `operator/` | `space/` | `inner_product.hpp` |
+| `operator/` | `affine/` | `matrix_pencil.hpp` |
+| `operator/` | `matrix/` | `symmetric_matrix.hpp` |
+
+The `FactorSolver` concept, factor declarations, and matrix and vector traits
+for factorizations moved from `operator/operator_traits.hpp` to
+`factor/factor_traits.hpp`. Concrete factor headers include the traits they need.
+
+Use `factor/` for reusable
+factorizations and reductions, `function/` for matrix functions and
+`spectral/` for eigenvalue and singular value decompositions.
+
 ## Storage and type contracts
 
 `Vector<T, N>` and `Matrix<T, M, N>` own fixed-size storage. Traits describe
@@ -65,7 +92,7 @@ counts each off-diagonal twice, so [`get_svec` and `make_smat`](https://github.c
 undo a √2 scale to preserve that inner product in coordinates.
 
 Use `make_smat` for dense reconstruction. Converting back through
-[`SymmetricMatrixSpace<T, N>`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/space/symmetric_matrix_space.hpp) also constructs a [wrapper](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/operator/symmetric_matrix.hpp) that checks
+[`SymmetricMatrixSpace<T, N>`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/space/symmetric_matrix_space.hpp) also constructs a [wrapper](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/matrix/symmetric_matrix.hpp) that checks
 symmetry and classifies definiteness when eigendecomposition converges.
 
 ## Structured storage and factorizations
@@ -79,9 +106,9 @@ contracts through `symmetric_operator.hpp`.
 
 | Method | Input | Result and checks |
 | --- | --- | --- |
-| [Cholesky](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/operator/cholesky.hpp) | Real symmetric positive-definite | `G()` returns the lower factor in A = GGᵀ. |
-| [LDL](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/operator/ldl.hpp) | Real symmetric | Check `is_valid()` before `solve()`. A zero pivot can stop elimination even for an invertible matrix. |
-| [QR](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/spectral/qr.hpp) | At least as many rows as columns | Packed reflectors reconstruct Q. Least-squares solves require a nonzero diagonal in R. |
+| [Cholesky](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/factor/cholesky.hpp) | Real symmetric positive-definite | `G()` returns the lower factor in A = GGᵀ. |
+| [LDL](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/factor/ldl.hpp) | Real symmetric | Check `is_valid()` before `solve()`. A zero pivot can stop elimination even for an invertible matrix. |
+| [QR](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/factor/qr.hpp) | At least as many rows as columns | Packed reflectors reconstruct Q. Least-squares solves require a nonzero diagonal in R. |
 
 LDL uses a fixed order without numerical pivoting. For arrowhead matrices it
 eliminates local blocks first, so P A Pᵀ = L D Lᵀ. The solve accepts and returns
@@ -94,7 +121,7 @@ LDL can report `INDEFINITE_FACTORIZATION` and QR can report
 
 ## Spectral methods
 
-[`EigenDecomposition`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/spectral/eig_decomp.hpp) uses [Hessenberg reduction](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/operator/hessenberg.hpp) and shifted QR. Both use
+[`EigenDecomposition`](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/spectral/eig_decomp.hpp) uses [Hessenberg reduction](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/factor/hessenberg.hpp) and shifted QR. Both use
 [Householder reflectors](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/vector/householder.hpp). SVD, the matrix exponential, and symmetric matrix
 classification all depend on the eigensolver.
 
@@ -110,7 +137,7 @@ classification all depend on the eigensolver.
    `converged` before reading `lambda` or `V`.
 
 [SVD](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/spectral/svd.hpp) obtains its right singular basis from AᴴA and propagates the eigensolver's
-convergence flag. The [matrix exponential](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/spectral/matrix_exp.hpp) uses eigenvectors and generalized
+convergence flag. The [matrix exponential](https://github.com/Akreon-LLC/akreon-linalg/blob/main/include/akreon/linalg/function/matrix_exp.hpp) uses eigenvectors and generalized
 eigenvectors. It returns a zero matrix if eigendecomposition fails to converge.
 
 ## Numerical policy and extensions

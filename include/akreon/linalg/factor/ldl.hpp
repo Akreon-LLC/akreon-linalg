@@ -9,9 +9,10 @@
 #include <cmath>
 #include <limits>
 
+#include "factor_traits.hpp"
 #include "akreon/linalg/assert.hpp"
 #include "akreon/linalg/linalg_util.hpp"
-#include "symmetric_operator.hpp"
+#include "akreon/linalg/operator/symmetric_operator.hpp"
 #include "akreon/linalg/matrix/arrowhead_matrix.hpp"
 #include "akreon/linalg/matrix/banded_matrix.hpp"
 #include "akreon/linalg/matrix/block_diagonal_matrix.hpp"

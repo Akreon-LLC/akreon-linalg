@@ -6,7 +6,7 @@
 #pragma once
 
 #include "coordinate_map.hpp"
-#include "akreon/linalg/operator/symmetric_matrix.hpp"
+#include "akreon/linalg/matrix/symmetric_matrix.hpp"
 
 namespace linalg {
 

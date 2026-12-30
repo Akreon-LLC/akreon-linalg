@@ -15,19 +15,20 @@ GROUPS = {
     "matrix": "Containers",
     "space": "Spaces and operators",
     "operator/operator_traits.hpp": "Spaces and operators",
-    "operator/inner_product.hpp": "Spaces and operators",
+    "space/inner_product.hpp": "Spaces and operators",
     "linalg_ops.hpp": "Arithmetic and norms",
     "norms": "Arithmetic and norms",
     "numerical_config.hpp": "Numerical settings",
     "linalg_util.hpp": "Utilities",
     "vector/householder.hpp": "Householder",
-    "operator": "Matrix algorithms",
-    "operator/hessenberg.hpp": "Hessenberg",
-    "spectral/qr.hpp": "QR",
+    "operator": "Operators",
+    "factor": "Factorizations",
+    "function": "Matrix functions",
+    "factor/hessenberg.hpp": "Hessenberg",
+    "factor/qr.hpp": "QR",
     "spectral/eig_decomp.hpp": "Eigendecomposition",
-    "spectral/svd.hpp": "SVD and matrix exponential",
-    "spectral/matrix_exp.hpp": "SVD and matrix exponential",
-    "operator/symmetric_matrix.hpp": "Symmetric matrix",
+    "spectral/svd.hpp": "SVD",
+    "matrix/symmetric_matrix.hpp": "Symmetric matrix",
     "space/symmetric_matrix_space.hpp": "Symmetric space",
     "affine": "Affine maps",
 }
@@ -36,19 +37,19 @@ GROUPS = {
 # Show all direct edges between the selected headers, including shared helpers.
 FOCUS = {
     "factorizations": (
-        "operator/matrix_inverse.hpp",
-        "operator/ldl.hpp",
-        "operator/cholesky.hpp",
+        "function/matrix_inverse.hpp",
+        "factor/*.hpp",
         "operator/symmetric_operator.hpp",
         "operator/operator_traits.hpp",
-        "spectral/qr.hpp",
         "matrix/*_matrix.hpp",
         "matrix/matrix_concepts.hpp",
     ),
     "spectral": (
         "spectral/*.hpp",
-        "operator/hessenberg.hpp",
-        "operator/symmetric_matrix.hpp",
+        "factor/qr.hpp",
+        "function/matrix_exp.hpp",
+        "factor/hessenberg.hpp",
+        "matrix/symmetric_matrix.hpp",
         "vector/householder.hpp",
         "numerical_config.hpp",
         "linalg_util.hpp",
@@ -56,7 +57,7 @@ FOCUS = {
     "spaces": (
         "space/*.hpp",
         "operator/operator_traits.hpp",
-        "operator/symmetric_matrix.hpp",
+        "matrix/symmetric_matrix.hpp",
         "matrix/matrix_traits.hpp",
     ),
 }
@@ -134,7 +135,7 @@ def render(output, nodes, edges, *, compact=False):
     for source, target in sorted(edges):
         if source in nodes and target in nodes:
             style = ""
-            if source in {"operator/ldl.hpp", "operator/cholesky.hpp"}:
+            if source in {"factor/ldl.hpp", "factor/cholesky.hpp"}:
                 style = ' [color="#ae511b", penwidth=1.8]'
             graph.append(f'"{source}" -> "{target}"{style}')
     graph.append("}")

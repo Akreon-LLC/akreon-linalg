@@ -15,8 +15,14 @@
 <path fill="#e6f4f2" stroke="#268079" d="M183.54,-36C183.54,-36 81.12,-36 81.12,-36 75.12,-36 69.12,-30 69.12,-24 69.12,-24 69.12,-12 69.12,-12 69.12,-6 75.12,0 81.12,0 81.12,0 183.54,0 183.54,0 189.54,0 195.54,-6 195.54,-12 195.54,-12 195.54,-24 195.54,-24 195.54,-30 189.54,-36 183.54,-36"/>
 <text xml:space="preserve" text-anchor="middle" x="132.33" y="-12.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">matrix_traits.hpp</text>
 </g>
-<!-- operator/operator_traits.hpp -->
+<!-- matrix/symmetric_matrix.hpp -->
 <g id="node2" class="node">
+<title>matrix/symmetric_matrix.hpp</title>
+<path fill="#e6f4f2" stroke="#268079" d="M811.41,-178C811.41,-178 675.24,-178 675.24,-178 669.24,-178 663.24,-172 663.24,-166 663.24,-166 663.24,-154 663.24,-154 663.24,-148 669.24,-142 675.24,-142 675.24,-142 811.41,-142 811.41,-142 817.41,-142 823.41,-148 823.41,-154 823.41,-154 823.41,-166 823.41,-166 823.41,-172 817.41,-178 811.41,-178"/>
+<text xml:space="preserve" text-anchor="middle" x="743.33" y="-154.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">symmetric_matrix.hpp</text>
+</g>
+<!-- operator/operator_traits.hpp -->
+<g id="node3" class="node">
 <title>operator/operator_traits.hpp</title>
 <path fill="#ffedcb" stroke="#ae6818" d="M588.91,-391C588.91,-391 473.74,-391 473.74,-391 467.74,-391 461.74,-385 461.74,-379 461.74,-379 461.74,-367 461.74,-367 461.74,-361 467.74,-355 473.74,-355 473.74,-355 588.91,-355 588.91,-355 594.91,-355 600.91,-361 600.91,-367 600.91,-367 600.91,-379 600.91,-379 600.91,-385 594.91,-391 588.91,-391"/>
 <text xml:space="preserve" text-anchor="middle" x="531.33" y="-367.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">operator_traits.hpp</text>
@@ -34,7 +40,7 @@
 <polygon fill="#536c83" stroke="#536c83" points="457.29,-170.56 449.96,-171.73 456.42,-175.38 457.29,-170.56"/>
 </g>
 <!-- space/space_concepts.hpp -->
-<g id="node8" class="node">
+<g id="node9" class="node">
 <title>space/space_concepts.hpp</title>
 <path fill="#edf1f6" stroke="#8796a5" d="M528.16,-320C528.16,-320 402.49,-320 402.49,-320 396.49,-320 390.49,-314 390.49,-308 390.49,-308 390.49,-296 390.49,-296 390.49,-290 396.49,-284 402.49,-284 402.49,-284 528.16,-284 528.16,-284 534.16,-284 540.16,-290 540.16,-296 540.16,-296 540.16,-308 540.16,-308 540.16,-314 534.16,-320 528.16,-320"/>
 <text xml:space="preserve" text-anchor="middle" x="465.33" y="-296.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">space_concepts.hpp</text>
@@ -44,12 +50,6 @@
 <title>operator/operator_traits.hpp&#45;&gt;space/space_concepts.hpp</title>
 <path fill="none" stroke="#536c83" d="M514.67,-354.59C506.4,-345.94 496.3,-335.38 487.4,-326.07"/>
 <polygon fill="#536c83" stroke="#536c83" points="489.4,-324.63 482.8,-321.26 485.86,-328.01 489.4,-324.63"/>
-</g>
-<!-- operator/symmetric_matrix.hpp -->
-<g id="node3" class="node">
-<title>operator/symmetric_matrix.hpp</title>
-<path fill="#ffedcb" stroke="#ae6818" d="M811.41,-178C811.41,-178 675.24,-178 675.24,-178 669.24,-178 663.24,-172 663.24,-166 663.24,-166 663.24,-154 663.24,-154 663.24,-148 669.24,-142 675.24,-142 675.24,-142 811.41,-142 811.41,-142 817.41,-142 823.41,-148 823.41,-154 823.41,-154 823.41,-166 823.41,-166 823.41,-172 817.41,-178 811.41,-178"/>
-<text xml:space="preserve" text-anchor="middle" x="743.33" y="-154.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">symmetric_matrix.hpp</text>
 </g>
 <!-- space/coordinate_concepts.hpp -->
 <g id="node4" class="node">
@@ -64,7 +64,7 @@
 <polygon fill="#536c83" stroke="#536c83" points="404.82,-181.55 397.75,-179.31 401.88,-185.47 404.82,-181.55"/>
 </g>
 <!-- space/space_traits.hpp -->
-<g id="node9" class="node">
+<g id="node10" class="node">
 <title>space/space_traits.hpp</title>
 <path fill="#edf1f6" stroke="#8796a5" d="M182.79,-107C182.79,-107 81.87,-107 81.87,-107 75.87,-107 69.87,-101 69.87,-95 69.87,-95 69.87,-83 69.87,-83 69.87,-77 75.87,-71 81.87,-71 81.87,-71 182.79,-71 182.79,-71 188.79,-71 194.79,-77 194.79,-83 194.79,-83 194.79,-95 194.79,-95 194.79,-101 188.79,-107 182.79,-107"/>
 <text xml:space="preserve" text-anchor="middle" x="132.33" y="-83.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">space_traits.hpp</text>
@@ -87,8 +87,14 @@
 <path fill="none" stroke="#536c83" d="M173.7,-212.59C211.49,-202.82 258.73,-190.61 297.77,-180.53"/>
 <polygon fill="#536c83" stroke="#536c83" points="298.34,-182.91 304.51,-178.78 297.12,-178.16 298.34,-182.91"/>
 </g>
-<!-- space/matrix_space.hpp -->
+<!-- space/inner_product.hpp -->
 <g id="node7" class="node">
+<title>space/inner_product.hpp</title>
+<path fill="#edf1f6" stroke="#8796a5" d="M752.66,-391C752.66,-391 641.99,-391 641.99,-391 635.99,-391 629.99,-385 629.99,-379 629.99,-379 629.99,-367 629.99,-367 629.99,-361 635.99,-355 641.99,-355 641.99,-355 752.66,-355 752.66,-355 758.66,-355 764.66,-361 764.66,-367 764.66,-367 764.66,-379 764.66,-379 764.66,-385 758.66,-391 752.66,-391"/>
+<text xml:space="preserve" text-anchor="middle" x="697.33" y="-367.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">inner_product.hpp</text>
+</g>
+<!-- space/matrix_space.hpp -->
+<g id="node8" class="node">
 <title>space/matrix_space.hpp</title>
 <path fill="#edf1f6" stroke="#8796a5" d="M335.91,-249C335.91,-249 226.74,-249 226.74,-249 220.74,-249 214.74,-243 214.74,-237 214.74,-237 214.74,-225 214.74,-225 214.74,-219 220.74,-213 226.74,-213 226.74,-213 335.91,-213 335.91,-213 341.91,-213 347.91,-219 347.91,-225 347.91,-225 347.91,-237 347.91,-237 347.91,-243 341.91,-249 335.91,-249"/>
 <text xml:space="preserve" text-anchor="middle" x="281.33" y="-225.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">matrix_space.hpp</text>
@@ -118,14 +124,14 @@
 <polygon fill="#536c83" stroke="#536c83" points="134.78,-44.68 132.33,-37.68 129.88,-44.68 134.78,-44.68"/>
 </g>
 <!-- space/symmetric_matrix_space.hpp -->
-<g id="node10" class="node">
+<g id="node11" class="node">
 <title>space/symmetric_matrix_space.hpp</title>
 <path fill="#edf1f6" stroke="#8796a5" d="M833.16,-249C833.16,-249 653.49,-249 653.49,-249 647.49,-249 641.49,-243 641.49,-237 641.49,-237 641.49,-225 641.49,-225 641.49,-219 647.49,-213 653.49,-213 653.49,-213 833.16,-213 833.16,-213 839.16,-213 845.16,-219 845.16,-225 845.16,-225 845.16,-237 845.16,-237 845.16,-243 839.16,-249 833.16,-249"/>
 <text xml:space="preserve" text-anchor="middle" x="743.33" y="-225.2" font-family="Helvetica,sans-Serif" font-size="14.00" fill="#123943">symmetric_matrix_space.hpp</text>
 </g>
-<!-- space/symmetric_matrix_space.hpp&#45;&gt;operator/symmetric_matrix.hpp -->
+<!-- space/symmetric_matrix_space.hpp&#45;&gt;matrix/symmetric_matrix.hpp -->
 <g id="edge10" class="edge">
-<title>space/symmetric_matrix_space.hpp&#45;&gt;operator/symmetric_matrix.hpp</title>
+<title>space/symmetric_matrix_space.hpp&#45;&gt;matrix/symmetric_matrix.hpp</title>
 <path fill="none" stroke="#536c83" d="M743.33,-212.59C743.33,-204.68 743.33,-195.18 743.33,-186.49"/>
 <polygon fill="#536c83" stroke="#536c83" points="745.78,-186.68 743.33,-179.68 740.88,-186.68 745.78,-186.68"/>
 </g>

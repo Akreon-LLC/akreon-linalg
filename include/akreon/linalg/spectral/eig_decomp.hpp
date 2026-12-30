@@ -9,8 +9,8 @@
 #include <cmath>
 #include <limits>
 
-#include "akreon/linalg/operator/hessenberg.hpp"
-#include "qr.hpp"
+#include "akreon/linalg/factor/hessenberg.hpp"
+#include "akreon/linalg/factor/qr.hpp"
 
 namespace linalg {
 

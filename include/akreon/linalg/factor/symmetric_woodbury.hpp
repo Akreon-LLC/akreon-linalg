@@ -8,7 +8,7 @@
 #include <tuple>
 #include <utility>
 #include "ldl.hpp"
-#include "operator_traits.hpp"
+#include "factor_traits.hpp"
 
 namespace linalg {
 /**

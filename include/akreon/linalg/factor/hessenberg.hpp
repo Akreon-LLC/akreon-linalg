@@ -5,7 +5,8 @@
 
 #pragma once
 
-#include "operator_traits.hpp"
+#include "factor_traits.hpp"
+#include "akreon/linalg/operator/operator_traits.hpp"
 #include "akreon/linalg/vector/householder.hpp"
 
 namespace linalg {

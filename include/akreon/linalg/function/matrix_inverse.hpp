@@ -5,9 +5,9 @@
 
 #pragma once
 
-#include "ldl.hpp"
+#include "akreon/linalg/factor/ldl.hpp"
 #include "akreon/linalg/linalg_util.hpp"
-#include "akreon/linalg/spectral/qr.hpp"
+#include "akreon/linalg/factor/qr.hpp"
 
 namespace linalg {
 
