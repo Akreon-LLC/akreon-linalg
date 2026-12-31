@@ -12,16 +12,13 @@
 namespace linalg {
 
 /**
- * @brief P(x) : J -> J
+ * @brief Quadratic representation P(x) of a Jordan algebra.
  *
- * Quadratic rep of Jordan Algebra as a hessian
+ * For L(x)y = x ∘ y, P(x) = 2L(x)² − L(x ∘ x).
+ * If x is invertible, P(x)⁻¹ = P(x⁻¹).
  *
- * P(x)^{-1} = P(x^{-1})... valid automorphism
- *
- * P(x) -> 2L(x)^2 - L(x)^2
- * P(x) : J -> J... (linear op / automorphism of the cone)
- * L(x) : J -> J... (linear op)
- * x circ y -> J x J -> J... (bilinear map)
+ * @tparam JxJ Square matrix defining the scalar type and dimension of J.
+ * @tparam Circ Default-constructible Jordan product on J.
  */
 template <SquareMatrix JxJ, typename Circ>
 struct QuadraticRep {
@@ -31,22 +28,17 @@ struct QuadraticRep {
   using J = Vector<T, N>;
 
   /**
-   * @brief CTOR
+   * @brief Store x for repeated applications of P(x).
    *
-   * @param x in J
+   * @param[in] x_in Element of J.
    */
   constexpr explicit QuadraticRep(const J& x_in) : x(x_in) {}
 
   /**
-   * @brief apply
+   * @brief Apply the quadratic representation to y.
    *
-   * P(x)y = 2L(x)^2y - L(x^2)y
-   * = 2 L(x) L(x) y - L(x^2) y
-   * = 2 x circ (x circ y) - (x circ x) circ y
-   *
-   * @param y in J
-   *
-   * @return P(x)y
+   * @param[in] y Element of J.
+   * @return 2 x ∘ (x ∘ y) − (x ∘ x) ∘ y.
    */
   constexpr auto apply(const J& y) const {
     const Circ circ;
@@ -54,11 +46,10 @@ struct QuadraticRep {
   }
 
   /**
-   * @brief apply column-wise to a matrix
+   * @brief Apply P(x) to each column of Y.
    *
-   * P(x)Y = [P(x)y_1 ... P(x)y_m]
-   *
-   * @param Y matrix with columns in J
+   * @tparam MatX Matrix with N rows.
+   * @param[in] Y Matrix with columns in J.
    *
    * @return P(x)Y
    */
@@ -75,8 +66,7 @@ struct QuadraticRep {
     return result;
   }
 
-  /** @brief member var */
-  J x; ///< x in domain of P (i.e., P(x))
+  J x; ///< Element defining P(x).
 };
 
 } // namespace linalg

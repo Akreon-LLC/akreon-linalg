@@ -49,12 +49,14 @@ TEST_CASE("linalg compile-time contracts", "[linalg][contracts]") {
   STATIC_REQUIRE(!linalg::Scalar<int>);
   STATIC_REQUIRE(!linalg::Scalar<UnsupportedScalar>);
 
+  STATIC_REQUIRE(linalg::Field<float>);
   STATIC_REQUIRE(linalg::Field<double>);
   STATIC_REQUIRE(linalg::Field<const double>);
   STATIC_REQUIRE(linalg::Field<volatile double&>);
   STATIC_REQUIRE(linalg::Field<std::complex<double>>);
   STATIC_REQUIRE(linalg::Field<const std::complex<float>&>);
   STATIC_REQUIRE(!linalg::Field<int>);
+  STATIC_REQUIRE(!linalg::Field<unsigned>);
   STATIC_REQUIRE(!linalg::Field<UnsupportedScalar>);
 
   STATIC_REQUIRE(linalg::Real<double>);

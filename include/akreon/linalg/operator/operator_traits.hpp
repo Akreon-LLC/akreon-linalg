@@ -40,7 +40,7 @@ struct Hessian;
 template <SquareMatrix Mat, typename Circ>
 struct QuadraticRep;
 
-/// @brief type traits definition for symmetric matrices (subspace of R^n)
+/// @brief Symmetric N × N matrices have N(N+1)/2 independent entries.
 template <SquareMatrix Mat>
 struct space_traits<SymmetricMatrix<Mat>> {
   using value_type = matrix_scalar_t<Mat>;
@@ -53,12 +53,15 @@ struct space_traits<SymmetricMatrix<Mat>> {
   using coordinate_type = Vector<value_type, DIM>;
 };
 
+/// @brief Map symmetric matrices to and from scaled lower-triangle coordinates.
 template <SquareMatrix Mat>
 struct coordinate_map<SymmetricMatrix<Mat>> {
   using Space = SymmetricMatrix<Mat>;
   using T = space_scalar_t<Space>;
   static constexpr std::size_t N = mat_rows_v<Mat>;
 
+  /// @brief Pack by row, scaling off-diagonal entries by √2 to preserve
+  /// the Frobenius inner product for real symmetric matrices.
   static constexpr auto to_coordinates(const Mat& element) {
     space_coordinate_t<Space> coordinate;
     for (std::size_t row = 0, index = 0; row < N; ++row) {
@@ -70,6 +73,7 @@ struct coordinate_map<SymmetricMatrix<Mat>> {
     return coordinate;
   }
 
+  /// @brief Undo the off-diagonal scaling and mirror across the diagonal.
   static constexpr auto from_coordinates(
       const space_coordinate_t<Space>& coordinate) {
     Mat element;

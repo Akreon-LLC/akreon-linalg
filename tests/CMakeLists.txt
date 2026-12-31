@@ -28,12 +28,32 @@ if(BUILD_UNIT_TESTS)
   akreon_test_options(linalg_contract_test)
   add_test(NAME linalg_contract_test COMMAND linalg_contract_test)
 
-  add_executable(linalg_test unit/linalg_test.cpp)
+  add_executable(linalg_test
+    unit/inverse_test.cpp
+    unit/matrix_arithmetic_test.cpp
+    unit/matrix_functions_test.cpp
+    unit/matrix_pencil_test.cpp
+    unit/reflector_test.cpp
+    unit/scalar_math_test.cpp
+    unit/symmetric_test.cpp
+    unit/vector_test.cpp
+  )
   target_link_libraries(linalg_test PRIVATE Akreon::Linalg Akreon::LinalgTestSupport Catch2::Catch2WithMain)
   akreon_test_options(linalg_test)
   add_test(NAME linalg_test COMMAND linalg_test)
 
-  add_executable(linear_systems_test unit/linear_systems_test.cpp)
+  add_executable(linear_systems_test
+    unit/arrowhead_test.cpp
+    unit/cholesky_test.cpp
+    unit/eigen_test.cpp
+    unit/ldl_test.cpp
+    unit/ldl_solve_test.cpp
+    unit/least_squares_test.cpp
+    unit/qr_test.cpp
+    unit/structured_matrix_test.cpp
+    unit/svd_test.cpp
+    unit/symmetric_woodbury_test.cpp
+  )
   target_link_libraries(linear_systems_test PRIVATE Akreon::Linalg Akreon::LinalgTestSupport Catch2::Catch2WithMain)
   akreon_test_options(linear_systems_test)
   add_test(NAME linear_systems_test COMMAND linear_systems_test)
