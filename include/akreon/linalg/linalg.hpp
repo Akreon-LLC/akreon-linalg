@@ -13,6 +13,7 @@
 #include "operator/inner_product.hpp"
 #include "operator/cholesky.hpp"
 #include "operator/ldl.hpp"
+#include "operator/symmetric_woodbury.hpp"
 #include "operator/matrix_inverse.hpp"
 #include "operator/matrix_sqrt.hpp"
 #include "operator/symmetric_matrix.hpp"
