@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "operator/inner_product.hpp"
+#include "space/inner_product.hpp"
 #include "operator/operator_traits.hpp"
 #include "vector/vector.hpp"
 
