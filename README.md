@@ -103,7 +103,7 @@ include(FetchContent)
 FetchContent_Declare(
     akreon_linalg
     GIT_REPOSITORY https://github.com/Akreon-LLC/akreon-linalg.git
-    GIT_TAG v0.4.0
+    GIT_TAG v0.4.1
 )
 
 FetchContent_MakeAvailable(akreon_linalg)
