@@ -7,7 +7,7 @@
 
 #include "akreon/linalg/linalg_util.hpp"
 #include "akreon/linalg/spectral/eig_decomp.hpp"
-#include "symmetric_operator.hpp"
+#include "akreon/linalg/operator/symmetric_operator.hpp"
 
 namespace linalg {
 

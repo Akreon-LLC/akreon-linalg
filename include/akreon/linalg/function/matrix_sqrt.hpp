@@ -7,7 +7,7 @@
 
 #include "akreon/linalg/numerical_config.hpp"
 #include "akreon/linalg/linalg_util.hpp"
-#include "akreon/linalg/operator/matrix_inverse.hpp"
+#include "akreon/linalg/function/matrix_inverse.hpp"
 
 namespace linalg {
 

@@ -10,7 +10,7 @@
 #include <limits>
 
 #include "akreon/linalg/linalg.hpp"
-#include "akreon/linalg/operator/matrix_pencil.hpp"
+#include "akreon/linalg/affine/matrix_pencil.hpp"
 #include <akreon/linalg/test_helpers.hpp>
 
 using namespace linalg;
