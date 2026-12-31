@@ -10,11 +10,28 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "akreon/linalg/operator/operator_traits.hpp"
+
+// Check the legacy traits contract before any factor or umbrella headers.
+static_assert(
+    linalg::vector_traits<linalg::LDL<linalg::Matrix<double, 2, 2>>>::N == 2);
+
+// Compile the public include paths used by v0.4.1 consumers.
+#include "akreon/linalg/operator/cholesky.hpp"
+#include "akreon/linalg/operator/hessenberg.hpp"
+#include "akreon/linalg/operator/inner_product.hpp"
+#include "akreon/linalg/operator/ldl.hpp"
+#include "akreon/linalg/operator/matrix_inverse.hpp"
+#include "akreon/linalg/operator/matrix_pencil.hpp"
+#include "akreon/linalg/operator/matrix_sqrt.hpp"
+#include "akreon/linalg/operator/symmetric_matrix.hpp"
+#include "akreon/linalg/spectral/matrix_exp.hpp"
+#include "akreon/linalg/spectral/qr.hpp"
+
 #include "akreon/linalg/linalg.hpp"
 #include "akreon/linalg/norms/norm_traits.hpp"
 #include "akreon/linalg/operator/hessian.hpp"
-#include "akreon/linalg/operator/hessenberg.hpp"
-#include "akreon/linalg/operator/operator_traits.hpp"
+#include "akreon/linalg/factor/hessenberg.hpp"
 
 namespace {
 struct IndexedVector {
@@ -49,12 +66,14 @@ TEST_CASE("linalg compile-time contracts", "[linalg][contracts]") {
   STATIC_REQUIRE(!linalg::Scalar<int>);
   STATIC_REQUIRE(!linalg::Scalar<UnsupportedScalar>);
 
+  STATIC_REQUIRE(linalg::Field<float>);
   STATIC_REQUIRE(linalg::Field<double>);
   STATIC_REQUIRE(linalg::Field<const double>);
   STATIC_REQUIRE(linalg::Field<volatile double&>);
   STATIC_REQUIRE(linalg::Field<std::complex<double>>);
   STATIC_REQUIRE(linalg::Field<const std::complex<float>&>);
   STATIC_REQUIRE(!linalg::Field<int>);
+  STATIC_REQUIRE(!linalg::Field<unsigned>);
   STATIC_REQUIRE(!linalg::Field<UnsupportedScalar>);
 
   STATIC_REQUIRE(linalg::Real<double>);
@@ -177,6 +196,8 @@ TEST_CASE("linalg compile-time contracts", "[linalg][contracts]") {
       std::same_as<linalg::inner_product_codomain_t<ComplexInnerProduct>,
                    std::complex<double>>);
 
+  STATIC_REQUIRE(linalg::EndomorphicOperator<linalg::LDL<SquareMatrix>>);
+  STATIC_REQUIRE(linalg::EndomorphicOperator<linalg::Cholesky<SquareMatrix>>);
   STATIC_REQUIRE(linalg::LinearOperator<SquareMatrix>);
   STATIC_REQUIRE(linalg::LinearOperator<const SquareMatrix&>);
   STATIC_REQUIRE(linalg::LinearOperator<RectangularMatrix>);

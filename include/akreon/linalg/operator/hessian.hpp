@@ -10,15 +10,14 @@
 namespace linalg {
 
 /**
- * @brief Hessian as a linear operator
+ * @brief Apply a Hessian or its inverse as a linear operator.
  *
- * pushforward
- * H: A(X) -> B, acts as a push-forward operator mapping primal / tangent
- * vectors onto a change of gradient (i.e., F''(w)x -> s)
+ * A pushforward maps a primal direction to a gradient change.
+ * A pullback maps a gradient change back to a primal direction.
+ * The caller supplies the matrix for the chosen direction.
  *
- * pullback
- * H^{-1}: B(x) -> A, (i.e., F''(w)^{-1} s -> x) acts as a pull-back operator
- * mapping gradient space vectors back to tangent / primal direction
+ * @tparam Mat Square matrix type.
+ * @tparam Type Direction of the stored map.
  */
 template <SquareMatrix Mat,
           DifferentialType Type = DifferentialType::PUSHFORWARD>
@@ -30,30 +29,29 @@ struct Hessian {
   using Vec = linalg::Vector<T, N>;
 
   /**
-   * @brief CTOR
+   * @brief Store the supplied map without inverting it.
    *
-   * @param A in R^{n x n}
+   * @param[in] A Hessian for PUSHFORWARD or inverse Hessian for PULLBACK.
    */
   constexpr explicit Hessian(const Mat& A) : H(A) {}
 
   /**
-   * @brief get element at (i,j)
+   * @brief Read a coefficient of the stored map.
    *
-   * @return element
+   * @param[in] i Row index in [0, N).
+   * @param[in] j Column index in [0, N).
+   * @return H(i, j).
    */
   constexpr auto operator()(std::size_t i, std::size_t j) const {
     return H(i, j);
   }
 
   /**
-   * @brief apply
+   * @brief Apply the stored map to each column of X.
    *
-   * H : A(X) -> B
-   * H^{-1} : B(X) -> A
-   *
-   * @param Mat X
-   *
-   * @return B or A pending on diffeomorphism
+   * @tparam MatX Matrix with N rows.
+   * @param[in] X Input directions.
+   * @return H X.
    */
   template <MatrixContainer MatX>
     requires(N == mat_rows_v<MatX>)
@@ -62,39 +60,29 @@ struct Hessian {
   }
 
   /**
-   * @brief apply
+   * @brief Apply the stored map to a vector.
    *
-   * H : A(x) -> b
-   * H^{-1} : A^{-1}(b) = x
-   *
-   * @param Vec x
-   *
-   * @return b or x pending on diffeomorphism
+   * @param[in] x Input direction.
+   * @return H x.
    */
   constexpr auto apply(const Vec& x) const { return H * x; }
 
   /**
-   * @brief apply
+   * @brief Scale the stored matrix.
    *
-   * H : H(a) = aH (same for inv)
-   *
-   * @param a scalar
-   *
-   * @return scaled operator
+   * @param[in] a Scalar multiplier.
+   * @return a H.
    */
   constexpr auto apply(const T& a) const { return a * H; }
 
   /**
-   * @brief is pullback
-   *
-   * @return T/F
+   * @brief Return true for a pullback.
    */
   constexpr bool is_pullback() const {
     return Type == DifferentialType::PULLBACK;
   }
 
-  /** @brief member variables */
-  Mat H; ///< hessian mat
+  Mat H; ///< Hessian or inverse Hessian.
 };
 
 } // namespace linalg

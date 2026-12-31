@@ -7,7 +7,7 @@
 
 #include "affine_traits.hpp"
 #include "akreon/linalg/assert.hpp"
-#include "akreon/linalg/operator/matrix_inverse.hpp"
+#include "akreon/linalg/function/matrix_inverse.hpp"
 
 namespace affine {
 

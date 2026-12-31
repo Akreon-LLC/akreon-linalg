@@ -12,10 +12,14 @@
 namespace linalg {
 
 /**
- * @brief Retain the original symmetric operator separately from its factors.
+ * @brief Store the original coefficients and definiteness of a symmetric
+ * or Hermitian operator.
  *
- * @tparam Mat Square matrix stored in its native structured layout or as
- * the unscaled lower triangle of a dense input.
+ * Structured matrices retain their native layout. Other inputs store
+ * the unscaled lower triangle, including the diagonal. Factorizations
+ * may reorder entries internally. Coefficient access preserves input order.
+ *
+ * @tparam Mat Square matrix type.
  */
 template <SquareMatrix Mat>
 struct SymmetricOperator {
@@ -24,7 +28,7 @@ struct SymmetricOperator {
   using ComplexT = std::complex<ScalarT>;
   static constexpr std::size_t N = mat_rows_v<Mat>;
 
-  /// @brief helpers to get DIM from mat
+  /// @brief Number of entries in the lower triangle including the diagonal.
   static constexpr std::size_t DIM = (N * (N + 1)) / 2;
 
 private:
@@ -32,16 +36,28 @@ private:
                                      std::remove_cvref_t<Mat>, Vector<T, DIM>>;
   Storage original;
 
+  /// @brief Copy structured storage or pack the lower triangle of a.
   static constexpr Storage store(const Mat& a) {
     if constexpr (SymmetricMatrixContainer<Mat>) return a;
     else return get_lower_triangle_with_diag(a);
   }
 
 public:
-  /// Preserve the input coefficients for subsequent reads.
+  /**
+   * @brief Store the input without checking symmetry or definiteness.
+   *
+   * @param[in] a Input matrix. The classification starts at INV.
+   */
   constexpr explicit SymmetricOperator(const Mat& a) : original(store(a)) {}
 
-  /// Read a coefficient in original matrix order.
+  /**
+   * @brief Read a coefficient in the original matrix order.
+   *
+   * @param[in] i Row index in [0, N).
+   * @param[in] j Column index in [0, N).
+   * @return Entry (i, j). For packed complex input, upper entries are
+   * conjugates of the corresponding lower entries.
+   */
   constexpr auto operator()(std::size_t i, std::size_t j) const {
     if constexpr (SymmetricMatrixContainer<Mat>) return original(i, j);
     else {
@@ -53,19 +69,34 @@ public:
     }
   }
 
+  /// @brief Return true if positive definite.
   constexpr bool is_pd() const { return type == SymmetricOperatorType::PD; }
+  /// @brief Return true if negative definite.
   constexpr bool is_nd() const { return type == SymmetricOperatorType::ND; }
+  /// @brief Return true if positive definite or positive semidefinite.
   constexpr bool is_psd() const {
     return is_pd() || type == SymmetricOperatorType::PSD;
   }
+  /// @brief Return true if negative definite or negative semidefinite.
   constexpr bool is_nsd() const {
     return is_nd() || type == SymmetricOperatorType::NSD;
   }
+  /// @brief Return true if indefinite.
   constexpr bool is_ind() const { return type == SymmetricOperatorType::IND; }
+  /// @brief Return true if classified with a type other than INV.
   constexpr bool is_valid() const { return type != SymmetricOperatorType::INV; }
 
-  /// Classify real eigenvalues or pivots. Values within tolerance count as
-  /// zero.
+  /**
+   * @brief Classify definiteness from the signs of eigenvalues or pivots.
+   *
+   * Both signs give IND even when zeros are present. With one sign,
+   * a zero makes the classification semidefinite. All zeros give PSD.
+   *
+   * @tparam DiagT Real or complex scalar type.
+   * @param[in] diag Eigenvalues or pivots. Only real parts are used.
+   * @param[in] tol Nonnegative absolute tolerance. Values in [-tol, tol]
+   * count as zero.
+   */
   template <typename DiagT>
   constexpr void compute_definiteness(const Vector<DiagT, N>& diag,
                                       const ScalarT& tol) {
@@ -89,6 +120,7 @@ public:
     else type = zero ? SymmetricOperatorType::PSD : SymmetricOperatorType::PD;
   }
 
+  /// @brief Current classification, or INV if unavailable.
   SymmetricOperatorType type = SymmetricOperatorType::INV;
 };
 
