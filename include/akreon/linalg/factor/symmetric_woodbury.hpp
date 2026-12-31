@@ -11,57 +11,25 @@
 #include "factor_traits.hpp"
 
 namespace linalg {
+
 /**
  * @brief Solve (B + αUUᵀ)x = b using a factorization of symmetric B.
  *
- * Successive rank-one Sherman–Morrison updates evaluate the symmetric
- * Woodbury identity without forming the updated matrix.
+ * Since UUᵀ = Σₖ uₖuₖᵀ, successive rank-one Sherman–Morrison updates
+ * evaluate the symmetric Woodbury identity. For S = I + αUᵀB⁻¹U,
+ * (B + αUUᵀ)⁻¹ = B⁻¹ − αB⁻¹US⁻¹UᵀB⁻¹.
  *
- * Use this when a few directions change a matrix you already factored.
- * For example, adding uuᵀ to a diagonal B can fill every off-diagonal
- * entry. SymmetricWoodbury keeps the original factor and never forms the dense
- * sum.
+ * Starting with A₀ = B, each column uₖ gives Aₖ₊₁ = Aₖ + αuₖuₖᵀ.
+ * For nonzero α, cache zₖ = Aₖ⁻¹uₖ and dₖ = 1 + αuₖᵀzₖ in column
+ * order. The dₖ are the unpivoted LDLᵀ pivots of S. A singular
+ * intermediate Aₖ can prevent setup even when the final matrix is
+ * invertible. Neither S nor the updated matrix is formed.
  *
- * @code{.cpp}
- * using namespace linalg;
- * using V = Vector<double, 2>;
- * BandedMatrix<double, 2, 0> B{};
- * B.ref(0, 0) = B.ref(1, 1) = 1.;
- * const std::array U{V{1., 0.}, V{1., 1.}};
- * const SymmetricWoodbury factor(LDL{B}, U);
- * const auto [x, event] = factor.solve(V{5., 5.});
- * if (!is_fatal_event(event)) {
- *   // The updated matrix has rows (3, 1) and (1, 2). x = (1, 2).
- * }
- * @endcode
+ * For r columns and nonzero α, setup costs r base solves plus O(Nr²).
+ * Each right-hand side normally costs one base solve plus O(Nr).
  *
- * @par Setup
- * Start with A₀ = B. Column uₖ adds αuₖuₖᵀ to Aₖ to give Aₖ₊₁.
- * For nonzero α, cache zₖ = Aₖ⁻¹uₖ and dₖ = 1 + αuₖᵀzₖ. To get zₖ,
- * solve with B and apply the first k corrections. In the example, the
- * first update doubles the first diagonal entry, so the second response
- * is (1/2, 1). The two pivots are 2 and 5/2.
- *
- * @par Each right-hand side
- * Given Aₖy = b, the new term adds αuₖ(uₖᵀy) to the left side.
- * Since Aₖ₊₁zₖ = dₖuₖ, subtracting (αuₖᵀy / dₖ)zₖ from y cancels
- * exactly that contribution. In the example y goes from (5, 5) to
- * (5/2, 5) to (1, 2). Each step uses the latest y.
- *
- * @par Cost
- * For r columns and nonzero α, setup takes r base solves and O(Nr²)
- * additional work. Each solve normally takes one base solve and O(Nr)
- * additional work. The factor owns its base, U, r responses and r pivots.
- *
- * @par Numerical limits
- * The pivots eliminate I + αUᵀB⁻¹U in column order without pivoting.
- * A singular intermediate Aₖ can invalidate the factor even when the
- * final matrix is invertible. For each pivot let s = 1 + Σᵢ |αuₖᵢzₖᵢ|.
- * To limit cancellation, require a finite pivot with |dₖ| > (N+1)εs
- * and s ≤ 1/√ε, where ε is machine epsilon for T.
- *
- * @tparam Factor Copyable solver exposing T, N, is_valid() and solve().
- * @tparam Rank Number of update columns. Columns may be dependent.
+ * @tparam Factor Copyable FactorSolver for B, e.g. LDL.
+ * @tparam Rank Number of columns in U. Columns may be dependent.
  */
 template <FactorSolver Factor, size_t Rank = 1>
   requires std::constructible_from<Factor, const Factor&>
@@ -73,15 +41,29 @@ public:
   using Columns = std::array<V, Rank>;
   static_assert(Rank > 0);
 
-  /// Use a single column u for B + αuuᵀ.
+  /**
+   * @brief Factor the rank-one update B + αuuᵀ.
+   *
+   * @param[in] base_in Factorization of B.
+   * @param[in] u Update direction.
+   * @param[in] alpha_in Finite signed coefficient.
+   */
   constexpr SymmetricWoodbury(const Factor& base_in, const V& u,
                               T alpha_in = T(1))
     requires(Rank == 1)
       : SymmetricWoodbury(base_in, Columns{u}, alpha_in) {}
 
-  /// Copy the columns and use the same finite α for every column.
-  /// Negative α subtracts the update. With α = 0, a valid base passes
-  /// through unchanged, with unit pivots and zero responses.
+  /**
+   * @brief Factor B + αUUᵀ in column order without pivoting.
+   *
+   * For s = 1 + Σᵢ |αuₖᵢzₖᵢ| and machine epsilon ε, accept a finite
+   * pivot only if |dₖ| > (N+1)εs and s ≤ 1/√ε.
+   *
+   * @param[in] base_in Factorization of B, stored by value.
+   * @param[in] U_in Update columns copied in elimination order.
+   * @param[in] alpha_in Finite signed coefficient shared by all columns.
+   * Zero retains the base solver with unit pivots and zero responses.
+   */
   constexpr SymmetricWoodbury(const Factor& base_in, const Columns& U_in,
                               T alpha_in = T(1))
       : base(base_in), U(U_in), alpha(alpha_in) {
@@ -110,23 +92,32 @@ public:
     }
   }
 
-  /// True if the base is valid, α is finite and setup completed.
+  /// @brief Return true if the base is valid and all updates succeeded.
   constexpr bool is_valid() const { return d.back() != T(0); }
 
-  /// Elimination pivots in column order. Uncomputed entries are zero.
+  /// @brief Return dₖ in column order, with zeros for unaccepted pivots.
   constexpr auto pivots() const { return d; }
 
-  /// Column k is the response to U[k] after the first k updates.
-  /// For a valid nonzero update these support bordered Schur elimination.
+  /// @brief Access the cached responses zₖ by reference for an lvalue.
   constexpr const Columns& responses() const& { return Z; }
+  /// @brief Return the cached responses by value for a temporary.
   constexpr Columns responses() && { return Z; }
+  /// @brief Return the cached responses by value for a temporary.
   constexpr Columns responses() const&& { return Z; }
 
-  /// Return (x, event). Invalid setup yields a zero vector and
-  /// FACTORIZATION_FAILED. Check is_fatal_event(event) before using x.
-  /// Nonfatal events describe the base factor, even if the update changes
-  /// the inertia. For nonzero α, retry NONFINITE_SOLUTION once with a
-  /// normalized b if its infinity norm is finite and greater than one.
+  /**
+   * @brief Solve for x starting from By = b.
+   *
+   * Apply y ← y − (αuₖᵀy / dₖ)zₖ in column order. For nonzero α,
+   * retry NONFINITE_SOLUTION once with b divided by its infinity norm
+   * if that norm is finite and greater than one. Rescale x on return.
+   *
+   * @param[in] b Right-hand side.
+   * @return Tuple (x, event). Invalid setup returns zero and
+   * FACTORIZATION_FAILED. Check is_fatal_event(event) before using x.
+   * Nonfatal events describe the base factor, even if the update changes
+   * the inertia.
+   */
   [[nodiscard("Check the numerical event before using the solution")]]
   constexpr auto solve(const V& b) const {
     using Event = NumericalEvent;
@@ -153,9 +144,14 @@ public:
     return attempt(normalized, scale);
   }
 
-  /// Return (X, event) with one solution per right-hand side column.
-  /// A fatal event discards all columns and returns a zero matrix.
-  /// Otherwise report the last non-NONE event, or NONE if all succeeded.
+  /**
+   * @brief Solve each right-hand side with the cached updates.
+   *
+   * @tparam Mat Matrix with N rows and scalar type T.
+   * @param[in] B Right-hand sides stored by column.
+   * @return Tuple (X, event). A fatal event discards all solutions and
+   * returns a zero matrix. Otherwise report the last non-NONE event or NONE.
+   */
   template <MatrixContainer Mat>
     requires(mat_rows_v<Mat> == N && std::same_as<matrix_scalar_t<Mat>, T>)
   [[nodiscard("Check the numerical event before using the solution")]]
@@ -174,7 +170,8 @@ public:
   }
 
 private:
-  /// Transform a base solution in place using the first count updates.
+  /// @brief Apply the first count updates to y in place. Return false on
+  /// the first nonfinite component.
   constexpr bool correct(V& y, size_t count) const {
     for (size_t k = 0; k < count; ++k) {
       const T lambda = (alpha / d[k]) * inner_product(U[k], y);

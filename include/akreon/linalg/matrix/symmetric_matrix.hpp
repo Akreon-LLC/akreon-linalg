@@ -11,7 +11,11 @@
 
 namespace linalg {
 
-/// Classify a symmetric or Hermitian matrix by the signs of its eigenvalues.
+/**
+ * @brief Classify a symmetric or Hermitian matrix by its eigenvalues.
+ *
+ * @tparam Mat Square matrix type.
+ */
 template <SquareMatrix Mat>
 struct SymmetricMatrix : SymmetricOperator<Mat> {
   /// @brief alias for symmetric matrix
@@ -24,7 +28,16 @@ struct SymmetricMatrix : SymmetricOperator<Mat> {
   using SymmetricBase::DIM;
   using SymmetricBase::N;
 
-  /// Preserve the input and check symmetry before classifying eigenvalues.
+  /**
+   * @brief Check symmetry before computing the eigenvalues.
+   *
+   * The classification remains INV if the symmetry check fails or
+   * the eigensolver does not converge.
+   *
+   * @param[in] A Matrix compared with its transpose or conjugate transpose
+   * using the default tolerance of all_equal().
+   * @param[in] tol Absolute zero tolerance for eigenvalue classification.
+   */
   constexpr explicit SymmetricMatrix(const Mat& A, ScalarT tol = 1e-8)
       : SymmetricBase(A) {
     if constexpr (Real<T>) {
