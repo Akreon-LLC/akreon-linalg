@@ -82,9 +82,7 @@ struct L2 {
       return scale;
 
     if (sum <= 1) return scale;
-    const auto tolerance = std::numeric_limits<codomain_type>::epsilon() * sum;
-    return scale * constexpr_sqrt_safe(sum, codomain_type(0), codomain_type(1),
-                                       tolerance);
+    return scale * sqrt_or(sum);
   }
 };
 

@@ -27,7 +27,7 @@ TEST_CASE("Cholesky Factorization") {
     constexpr auto A_mat = mat_traits<Matrixd<2, 2>>();
     constexpr auto A = A_mat(4.0, 2.0, 2.0, 3.0);
     constexpr auto chol = Cholesky(A);
-    constexpr auto G_exp = A_mat(2.0, 0.0, 1.0, constexpr_sqrt_safe(2.0));
+    constexpr auto G_exp = A_mat(2.0, 0.0, 1.0, sqrt_or(2.0));
 
     STATIC_REQUIRE(chol.is_valid());
     STATIC_REQUIRE(chol.is_psd());
@@ -41,9 +41,9 @@ TEST_CASE("Cholesky Factorization") {
                              5.0, 2.0, 0.0, 1.0, 2.0, 6.0);
     constexpr auto chol = Cholesky(A);
     constexpr auto G_exp =
-        A_mat(constexpr_sqrt_safe(6.0), 0.0, 0.0, 0.0, 0.8164965809,
-              2.0816659995, 0.0, 0.0, 0.4082482905, 0.8006407690, 2.0475125622,
-              0.0, 0.0, 0.4803844614, 0.7889497946, 2.2686535634);
+        A_mat(sqrt_or(6.0), 0.0, 0.0, 0.0, 0.8164965809, 2.0816659995, 0.0, 0.0,
+              0.4082482905, 0.8006407690, 2.0475125622, 0.0, 0.0, 0.4803844614,
+              0.7889497946, 2.2686535634);
 
     STATIC_REQUIRE(chol.is_valid());
     STATIC_REQUIRE(chol.is_psd());
@@ -58,10 +58,10 @@ TEST_CASE("Cholesky Factorization") {
                              2.0, -1.0, 0.0, 0.0, 0.0, -1.0, 2.0);
     constexpr auto chol = Cholesky(A);
     constexpr auto G_exp =
-        A_mat(constexpr_sqrt_safe(2.0), 0.0, 0.0, 0.0, 0.0, -0.7071067812,
-              1.2247448714, 0.0, 0.0, 0.0, 0.0, -0.8164965809, 1.1547005384,
-              0.0, 0.0, 0.0, 0.0, -0.8660254038, 1.1180339887, 0.0, 0.0, 0.0,
-              0.0, -0.8944271910, 1.0954451150);
+        A_mat(sqrt_or(2.0), 0.0, 0.0, 0.0, 0.0, -0.7071067812, 1.2247448714,
+              0.0, 0.0, 0.0, 0.0, -0.8164965809, 1.1547005384, 0.0, 0.0, 0.0,
+              0.0, -0.8660254038, 1.1180339887, 0.0, 0.0, 0.0, 0.0,
+              -0.8944271910, 1.0954451150);
 
     STATIC_REQUIRE(chol.is_valid());
     STATIC_REQUIRE(chol.is_psd());

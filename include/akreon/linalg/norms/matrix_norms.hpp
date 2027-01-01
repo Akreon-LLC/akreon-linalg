@@ -34,7 +34,7 @@ struct Fro {
           result += matrix(row, col) * matrix(row, col);
         else result += (std::conj(matrix(row, col)) * matrix(row, col)).real();
       }
-    return constexpr_sqrt_safe(result);
+    return sqrt_or(result);
   }
 };
 

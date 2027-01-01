@@ -51,8 +51,8 @@ TEST_CASE("Vector distances equal norms of the difference", "[vector_space]") {
   STATIC_REQUIRE(G(0) == 2.0);
   STATIC_REQUIRE(G(1) == -3.0);
   STATIC_REQUIRE(inner_product(G, G) == 13.0);
-  STATIC_REQUIRE(constexpr_abs(L2<Vector<double, 2>>()(G) -
-                               constexpr_sqrt_safe(13.0)) < eps);
+  STATIC_REQUIRE(constexpr_abs(L2<Vector<double, 2>>()(G) - sqrt_or(13.0)) <
+                 eps);
   STATIC_REQUIRE(L2<Vector<double, 2>>()(G) == euclidean_distance(A, B));
   STATIC_REQUIRE(L1<Vector<double, 2>>()(G) == 5.0);
   STATIC_REQUIRE(L1<Vector<double, 2>>()(G) == manhattan_distance(A, B));

@@ -69,8 +69,8 @@ TEST_CASE("SVD reconstructs matrices and reports singular values",
     constexpr auto Mat = mat_traits<Matrixcd<2, 2>>{};
     constexpr auto A = Mat(a, b, std::conj(b), c);
 
-    constexpr auto d = double(3 + constexpr_sqrt_safe(11.0));
-    constexpr auto e = constexpr_abs(double(3 - constexpr_sqrt_safe(11.0)));
+    constexpr auto d = double(3 + sqrt_or(11.0));
+    constexpr auto e = constexpr_abs(double(3 - sqrt_or(11.0)));
     constexpr auto Expected = make_diag(Vectord<2>{d, e});
 
     constexpr auto result = SVD(A);

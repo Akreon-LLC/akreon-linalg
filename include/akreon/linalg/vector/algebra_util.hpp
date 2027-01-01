@@ -115,32 +115,21 @@ constexpr T constexpr_pow(T x, std::size_t power) {
 }
 
 /**
- * @brief Compute a nonnegative square root.
+ * @brief Return the real square root, or nullopt for negative inputs and NaN.
  *
- * Built-in floating-point types use std::sqrt at runtime and during constant
- * evaluation when the library supports constexpr sqrt. The Newton fallback
- * stops at the requested residual, a fixed point, or MAX_STEP_EVAL.
- * Only the fallback uses g and tol.
+ * Built-in floating-point types use std::sqrt whenever available. The
+ * constexpr fallback scales by powers of four so Newton iteration works
+ * on [1, 4) without squaring extreme inputs or using an absolute tolerance.
  *
- * @warning Without C++26 constexpr math support, constant evaluation uses
- * Newton iteration. The absolute squared-residual tolerance can allow large
- * relative errors for small radicands. For large radicands, intermediate
- * products can overflow and prevent constant evaluation. A fixed point or
- * iteration limit returns the current estimate without reporting whether
- * it met the tolerance.
- *
- * @param x Nonnegative radicand; a negative value returns `std::nullopt`.
- * @param g Positive initial guess; nonpositive guesses are replaced with one.
- * @param tol Absolute squared-residual tolerance.
- * @return Approximation, or `std::nullopt` outside the real domain. The current
- * zero-input convention returns zero.
+ * @param x Radicand. Positive infinity maps to itself.
+ * @return The nonnegative root for inputs in the real domain.
  */
 template <Real T>
-constexpr std::optional<T> constexpr_sqrt(T x, T g = 1e-10, T tol = 1e-10) {
+constexpr std::optional<T> try_sqrt(T x) {
   if (!(x >= T(0))) return std::nullopt;
-  if (x == T(0)) return T(0);
-
+  if (x == T(0)) return x;
   if constexpr (std::floating_point<T>) {
+    if (x > std::numeric_limits<T>::max()) return x;
 #if LINALG_HAS_CXX26_CONSTEXPR_CMATH
     return std::sqrt(x);
 #else
@@ -148,44 +137,38 @@ constexpr std::optional<T> constexpr_sqrt(T x, T g = 1e-10, T tol = 1e-10) {
 #endif
   }
 
-  if (!(g > T(0))) g = T(1);
-
-  auto abs = [](const auto& val) { return val < T(0) ? -val : val; };
-
-  for (std::size_t k = 0; k < MAX_STEP_EVAL; ++k) {
-    if (!(g > T(0))) g = T(1);
-    if (abs(g * g - x) <= tol) return g;
-    const T next = T(0.5) * (g + constexpr_div_safe(x, g, g));
-    if (next == g) return g;
-    g = next;
+  T scale = T(1);
+  while (x >= T(4)) {
+    const T next = x / T(4);
+    if (next == x) return x;
+    x = next;
+    scale = scale * T(2);
   }
-  return g;
+  while (T(1) > x) {
+    x = x * T(4);
+    scale = scale / T(2);
+  }
+
+  // Start above the root and stop when rounding prevents further descent.
+  T guess = T(2);
+  for (std::size_t k = 0; k < MAX_STEP_EVAL; ++k) {
+    const T next = (guess + x / guess) * T(0.5);
+    if (next >= guess) break;
+    guess = next;
+  }
+  return scale * guess;
 }
 
 /**
- * @brief Return a scalar square root with a sanitized fallback radicand.
+ * @brief Evaluate a real square root with an explicit domain fallback.
  *
- * @warning Both radicands share the numerical limitations of constexpr_sqrt()
- * during constant evaluation without C++26 constexpr math support. The floor
- * handles domain errors only.
- *
- * @param x input scalar
- * @param floor minimum scalar for fallback
- * @param g initial guess
- * @param tol convergence tolerance
- *
- * @return scalar sqrt with optional fallback handling
+ * @param x Radicand.
+ * @param fallback Result returned unchanged for negative inputs and NaN.
+ * @return The root when defined, otherwise fallback (zero by default).
  */
 template <Real T>
-constexpr T constexpr_sqrt_safe(T x, T floor = T(0), T g = 1e-10,
-                                T tol = 1e-10) {
-  if (const auto r = constexpr_sqrt(x, g, tol); r.has_value()) return *r;
-
-  const auto floor_safe = (floor >= T(0)) ? floor : T(0);
-  if (const auto rf = constexpr_sqrt(floor_safe, g, tol); rf.has_value())
-    return *rf;
-
-  return T(0);
+constexpr T sqrt_or(T x, T fallback = T(0)) {
+  return try_sqrt(x).value_or(fallback);
 }
 
 /**
@@ -208,7 +191,7 @@ constexpr auto constexpr_abs(const T& x) {
 #if LINALG_HAS_CXX26_CONSTEXPR_COMPLEX_MATH
   return std::abs(x);
 #else
-  return constexpr_sqrt_safe(x.real() * x.real() + x.imag() * x.imag());
+  return sqrt_or(x.real() * x.real() + x.imag() * x.imag());
 #endif
 }
 

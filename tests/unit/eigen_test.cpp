@@ -92,8 +92,8 @@ TEST_CASE(
     constexpr auto lambdas = res.lambda;
     STATIC_REQUIRE(res.converged);
 
-    constexpr auto d = std::complex<double>(3 + constexpr_sqrt_safe(11.0));
-    constexpr auto e = std::complex<double>(3 - constexpr_sqrt_safe(11.0));
+    constexpr auto d = std::complex<double>(3 + sqrt_or(11.0));
+    constexpr auto e = std::complex<double>(3 - sqrt_or(11.0));
     constexpr auto Expected = make_diag(Vectorcd<2>{d, e});
     constexpr auto D = make_diag(lambdas);
     STATIC_REQUIRE(all_equal(D, Expected));
@@ -137,7 +137,7 @@ TEST_CASE("Eigen QR deflates subdiagonals before reporting convergence",
                            result.V * make_diag(result.lambda)));
   STATIC_REQUIRE(all_equal(conjugate_transpose(result.V) * result.V,
                            make_identity<std::complex<double>, 3>()));
-  constexpr auto root2 = constexpr_sqrt_safe(2.0);
+  constexpr auto root2 = sqrt_or(2.0);
   STATIC_REQUIRE(constexpr_abs(result.lambda(0).real() - (2 + root2)) < eps);
   STATIC_REQUIRE(constexpr_abs(result.lambda(1).real() - 2) < eps);
   STATIC_REQUIRE(constexpr_abs(result.lambda(2).real() - (2 - root2)) < eps);
