@@ -76,11 +76,10 @@ struct EigenDecomposition {
   constexpr auto spectral_radius() const {
     Complex rho(0.0);
     for (std::size_t i = 0; i < N; ++i) {
-      const auto mag_rho = constexpr_sqrt_safe(rho.real() * rho.real() +
-                                               rho.imag() * rho.imag());
-      const auto mag_lambda =
-          constexpr_sqrt_safe(lambda(i).real() * lambda(i).real() +
-                              lambda(i).imag() * lambda(i).imag());
+      const auto mag_rho =
+          sqrt_or(rho.real() * rho.real() + rho.imag() * rho.imag());
+      const auto mag_lambda = sqrt_or(lambda(i).real() * lambda(i).real() +
+                                      lambda(i).imag() * lambda(i).imag());
       rho = mag_lambda > mag_rho ? lambda(i) : rho;
     }
     return rho;
@@ -92,17 +91,6 @@ struct EigenDecomposition {
   bool converged{false};     ///< eigenvalue convergence flag
 
 private:
-  /**
-   * @brief Compute a shift root with relative squared-residual accuracy.
-   * @param[in] value Nonnegative real radicand.
-   * @return Real approximation to sqrt(value).
-   */
-  static constexpr Real spectral_sqrt(Real value) {
-    return constexpr_sqrt_safe(value, Real(0), Real(1),
-                               Real(4) * std::numeric_limits<Real>::epsilon() *
-                                   value);
-  }
-
   /**
    * @brief Recover eigenpairs by shifted QR and Schur back substitution.
    *
@@ -187,7 +175,7 @@ private:
           const Real discriminant =
               delta * delta + H(end - 2, end - 1) * H(end - 1, end - 2);
           if (discriminant >= 0) {
-            const Real root = spectral_sqrt(discriminant);
+            const Real root = sqrt_or(discriminant);
             shift = (a + d) / 2 + (delta >= 0 ? -root : root);
           }
         }
@@ -202,11 +190,9 @@ private:
               delta * delta + H(end - 2, end - 1) * H(end - 1, end - 2);
           const Real radius = constexpr_abs(disc);
           const Complex root(
-              spectral_sqrt(
-                  std::max(Real(0), (radius + disc.real()) / Real(2))),
+              sqrt_or(std::max(Real(0), (radius + disc.real()) / Real(2))),
               (disc.imag() < Real(0) ? Real(-1) : Real(1)) *
-                  spectral_sqrt(
-                      std::max(Real(0), (radius - disc.real()) / Real(2))));
+                  sqrt_or(std::max(Real(0), (radius - disc.real()) / Real(2))));
           const Complex plus = center + root, minus = center - root;
           shift = constexpr_abs(plus - shift) < constexpr_abs(minus - shift)
                       ? plus
@@ -258,7 +244,7 @@ private:
           const Real center = (H(j, j) + H(j + 1, j + 1)) / 2;
           const Real delta = (H(j, j) - H(j + 1, j + 1)) / 2;
           const Real discriminant = delta * delta + H(j, j + 1) * H(j + 1, j);
-          const Real imaginary = spectral_sqrt(-discriminant);
+          const Real imaginary = sqrt_or(-discriminant);
           eigs(j) = Complex(center, imaginary);
           eigs(j + 1) = Complex(center, -imaginary);
           ++j;
@@ -523,8 +509,8 @@ private:
       z0 = lambda(idx) - Complex(d);
       z1 = Complex(c);
     }
-    Real s = constexpr_sqrt_safe(L2<Vector<Complex, 1>>()(z0) +
-                                 L2<Vector<Complex, 1>>()(z1));
+    Real s =
+        sqrt_or(L2<Vector<Complex, 1>>()(z0) + L2<Vector<Complex, 1>>()(z1));
     if (s > Real(0)) {
       z0 /= s;
       z1 /= s;

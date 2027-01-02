@@ -17,29 +17,43 @@ using namespace unit_test;
 
 TEST_CASE("Square roots retain constexpr support and runtime precision",
           "[math]") {
-  STATIC_REQUIRE(constexpr_sqrt(9.0, 1.0, 0.0).value() == 3.0);
-  STATIC_REQUIRE(constexpr_sqrt_safe(-1.0, 4.0, 1.0, 0.0) == 2.0);
-  STATIC_REQUIRE(constexpr_abs(constexpr_sqrt(2.0, 1.0, 0.0).value() -
-                               1.4142135623730951) < 1e-15);
+  STATIC_REQUIRE(try_sqrt(9.0).value() == 3.0);
+  STATIC_REQUIRE(sqrt_or(-1.0, 4.0) == 4.0);
+  STATIC_REQUIRE(constexpr_abs(try_sqrt(2.0).value() - 1.4142135623730951) <
+                 1e-15);
   // Force runtime evaluation even when the optimizer knows the input.
   volatile double tiny = 1e-24;
-  REQUIRE(constexpr_sqrt(tiny).value() == std::sqrt(tiny));
-  // Newton would accept 42 immediately. Runtime sqrt ignores both parameters.
-  REQUIRE(constexpr_sqrt(tiny, 42.0, 1e6).value() == std::sqrt(tiny));
-  REQUIRE(constexpr_sqrt_safe(-1., double(tiny)) == std::sqrt(tiny));
+  REQUIRE(try_sqrt(tiny).value() == std::sqrt(tiny));
+  REQUIRE(sqrt_or(-1., double(tiny)) == tiny);
   volatile float large = std::numeric_limits<float>::max();
-  REQUIRE(constexpr_sqrt(large).value() == std::sqrt(large));
-  REQUIRE_FALSE(
-      constexpr_sqrt(std::numeric_limits<double>::quiet_NaN()).has_value());
+  REQUIRE(try_sqrt(large).value() == std::sqrt(large));
+  REQUIRE_FALSE(try_sqrt(std::numeric_limits<double>::quiet_NaN()).has_value());
+}
+
+TEST_CASE("Constexpr square roots preserve scale at floating-point extremes",
+          "[math]") {
+  auto check = []<class T>() {
+    using Limits = std::numeric_limits<T>;
+    for (T x : {Limits::denorm_min(), Limits::min(), T(1e-24), Limits::max()}) {
+      const T r = try_sqrt(x).value();
+      if (!(r > T(0)) ||
+          constexpr_abs((x / r) / r - T(1)) > T(4) * Limits::epsilon())
+        return false;
+    }
+    return sqrt_or(Limits::infinity()) == Limits::infinity();
+  };
+  STATIC_REQUIRE(check.template operator()<float>());
+  STATIC_REQUIRE(check.template operator()<double>());
+  REQUIRE(sqrt_or(std::numeric_limits<double>::quiet_NaN(), -2.) == -2.);
 }
 
 TEST_CASE("Constexpr math evaluates known values and rejects invalid domains",
           "[math]") {
-  constexpr auto res1 = constexpr_sqrt_safe(64.0) - 8.0;
+  constexpr auto res1 = sqrt_or(64.0) - 8.0;
   STATIC_REQUIRE(res1 < eps);
-  STATIC_REQUIRE(constexpr_sqrt(0.0).value() == 0.0);
-  STATIC_REQUIRE(constexpr_sqrt_safe(0.0) == 0.0);
-  STATIC_REQUIRE(!constexpr_sqrt(-1.0).has_value());
+  STATIC_REQUIRE(try_sqrt(0.0).value() == 0.0);
+  STATIC_REQUIRE(sqrt_or(0.0) == 0.0);
+  STATIC_REQUIRE(!try_sqrt(-1.0).has_value());
 
   STATIC_REQUIRE(constexpr_pow(2.0, 0) == 1.0);
   STATIC_REQUIRE(constexpr_pow(2.0, 3) == 8.0);

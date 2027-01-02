@@ -177,7 +177,7 @@ TEST_CASE("Complex Gram matrix trace equals squared Frobenius norm",
   STATIC_REQUIRE(L(1, 0) == c * c_conj + d * d_conj);
   STATIC_REQUIRE(L(1, 1) == c * c_conj + d * d_conj);
   STATIC_REQUIRE(Fro<Matrix<std::complex<double>, 2, 2>>()(K) ==
-                 constexpr_sqrt_safe(trace(L).real()));
+                 sqrt_or(trace(L).real()));
 }
 
 TEST_CASE("Identity has unit diagonal and zero off-diagonal entries",
@@ -191,6 +191,5 @@ TEST_CASE("Identity has unit diagonal and zero off-diagonal entries",
 
   STATIC_REQUIRE(I * I == I);
 
-  STATIC_REQUIRE(Fro<Matrix<double, 3, 3>>()(I) ==
-                 constexpr_sqrt_safe<double>(3));
+  STATIC_REQUIRE(Fro<Matrix<double, 3, 3>>()(I) == sqrt_or<double>(3));
 }

@@ -72,7 +72,7 @@ private:
         for (std::size_t k = 0; k < j; ++k) sum += A(i, k) * A(j, k);
         A(i, j) -= sum;
       }
-      const T scale = T(1) / constexpr_sqrt_safe(A(j, j));
+      const T scale = T(1) / sqrt_or(A(j, j));
       for (std::size_t i = j; i < SymmetricBase::N; ++i) A(i, j) *= scale;
       if constexpr (j + 1 < SymmetricBase::N) self.template operator()<j + 1>();
     };
